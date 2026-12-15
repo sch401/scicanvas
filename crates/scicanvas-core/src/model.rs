@@ -3,7 +3,7 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-pub const PROJECT_VERSION: u32 = 40;
+pub const PROJECT_VERSION: u32 = 41;
 pub const GRAPH_TEMPLATE_VERSION: u32 = 1;
 
 /// 列的绘图角色，使用 X / Y / 忽略。
@@ -277,12 +277,20 @@ impl Book {
         Ok(())
     }
 
-    /// 下一个没用过的列标识。
+    /// 仍在公式里使用的短名也要保留。删除来源后公式可编辑，缺列提示持续到用户修正引用。
     pub fn next_key(&self) -> String {
-        (0..)
-            .map(column_letter)
-            .find(|k| !self.columns.iter().any(|c| &c.key == k))
-            .unwrap()
+        let mut used = std::collections::HashSet::with_capacity(self.columns.len());
+        for column in &self.columns {
+            used.insert(column.key.clone());
+            if let Some(expr) = column
+                .formula
+                .as_deref()
+                .and_then(|f| crate::formula::parse_file(f).ok())
+            {
+                used.extend(expr.columns());
+            }
+        }
+        (0..).map(column_letter).find(|k| !used.contains(k)).unwrap()
     }
 
     pub fn column(&self, key: &str) -> Option<&Column> {
@@ -1029,30 +1037,7 @@ impl Project {
                     col.error_for = Some(String::new());
                 }
             }
-            for col in &mut b.columns {
-                if let Some(op) = &mut col.op {
-                    if let crate::ops::OpKind::Nonlinear(recipe) = &mut op.kind {
-                        if keys.contains(&op.y)
-                            || op.x.as_ref().is_some_and(|x| keys.contains(x))
-                            || keys.contains(&recipe.output_x)
-                        {
-                            col.op = None; // 来源或必要输出删除后成为快照，列标识复用不会重绑。
-                            if let Some(report) = &mut col.fit_report {
-                                report.current = false;
-                                report.error = Some("来源或必要输出已删除，保留上次结果快照".into());
-                            }
-                        } else {
-                            recipe.bands.retain(|b| !b.columns.iter().any(|key| keys.contains(key)));
-                            if recipe.components.iter().any(|key| keys.contains(key)) {
-                                recipe.components.clear();
-                            }
-                            if recipe.residual.as_ref().is_some_and(|k| keys.contains(k)) {
-                                recipe.residual = None;
-                            }
-                        }
-                    }
-                }
-            }
+            b.detach_sources(keys);
             b.columns.retain(|c| !keys.contains(&c.key));
             if let Some(filter) = &mut b.filter {
                 filter.rules.retain(|key, _| !keys.contains(key));
@@ -1081,6 +1066,42 @@ impl Project {
             }
         }
         self.shift_row_ranges(book_id, |r| if r >= at { Some(r + n) } else { Some(r) });
+    }
+
+    /// 过滤后的选区以原始行号表示，整列只重排一次，行范围也按同一批删除位置更新。
+    pub fn delete_visible_rows(&mut self, book_id: u64, first: usize, last: usize) -> usize {
+        let Some(book) = self.book_mut(book_id) else { return 0 };
+        let Some(mask) = book.visible_mask() else {
+            self.delete_rows(book_id, first, last);
+            return last - first + 1;
+        };
+        let mut keep = Vec::new();
+        let mut removed = Vec::new();
+        for (row, visible) in mask.into_iter().enumerate() {
+            if visible && (first..=last).contains(&row) {
+                removed.push(row);
+            } else {
+                keep.push(row);
+            }
+        }
+        if removed.is_empty() {
+            return 0;
+        }
+        for col in book
+            .columns
+            .iter_mut()
+            .filter(|c| !c.independent_rows && c.data.len() > removed[0])
+        {
+            let end = keep.partition_point(|&i| i < col.data.len());
+            let mut data = col.data.reordered(&keep[..end]);
+            data.trim_empty();
+            col.data = data.into();
+        }
+        self.shift_row_ranges(book_id, |row| match removed.binary_search(&row) {
+            Ok(_) => None,
+            Err(count) => Some(row - count),
+        });
+        removed.len()
     }
 
     /// 删除第 `r0..=r1` 行（整行，所有列）；图形的行范围相应上移，整段被删掉时改回使用全部行。
@@ -1319,23 +1340,60 @@ impl Project {
 }
 
 impl Book {
+    /// 解除已删除的直接引用，保留最后一次计算值。复用短列名不能重新连上旧数据。
+    pub(crate) fn detach_sources(&mut self, keys: &[String]) {
+        use crate::ops::OpKind;
+        for col in &mut self.columns {
+            let lost_source = col.op.as_ref().is_some_and(|op| {
+                keys.contains(&op.y)
+                    || op.x.as_ref().is_some_and(|x| keys.contains(x))
+                    || matches!(&op.kind, OpKind::Nonlinear(r) if keys.contains(&r.output_x))
+            });
+            if col.derived_from.as_ref().is_some_and(|k| keys.contains(k)) {
+                col.derived_from = None;
+            }
+            if lost_source {
+                col.op = None;
+                if let Some(report) = &mut col.fit_report {
+                    report.current = false;
+                    report.error = Some("来源或必要输出已删除，保留上次结果快照".into());
+                }
+                continue;
+            }
+            let bands = match col.op.as_mut().map(|op| &mut op.kind) {
+                Some(OpKind::Nonlinear(r)) => {
+                    if r.components.iter().any(|k| keys.contains(k)) {
+                        r.components.clear();
+                    }
+                    if r.residual.as_ref().is_some_and(|k| keys.contains(k)) {
+                        r.residual = None;
+                    }
+                    &mut r.bands
+                }
+                Some(OpKind::PolyFitY { bands, .. }) => bands,
+                _ => continue,
+            };
+            bands.retain(|b| !b.columns.iter().any(|k| keys.contains(k)));
+        }
+    }
+
+    pub(crate) fn fit_output_owner(&self, key: &str) -> Option<&str> {
+        self.columns.iter().find_map(|c| {
+            let op = c.op.as_ref()?;
+            if !matches!(
+                &op.kind,
+                crate::ops::OpKind::Nonlinear(_) | crate::ops::OpKind::PolyFitY { .. }
+            ) {
+                return None;
+            }
+            (c.key == key || op.output_keys().iter().any(|k| k.as_str() == key)).then_some(c.key.as_str())
+        })
+    }
+
     /// 非线性结果组的所有权与重算模式无关。
     pub fn nonlinear_output_owner(&self, key: &str) -> Option<&str> {
-        self.columns.iter().find_map(|c| {
-            let crate::ops::Operation {
-                kind: crate::ops::OpKind::Nonlinear(r),
-                ..
-            } = c.op.as_ref()?
-            else {
-                return None;
-            };
-            (c.key == key
-                || r.output_x == key
-                || r.residual.as_deref() == Some(key)
-                || r.components.iter().any(|k| k == key)
-                || r.bands.iter().any(|b| b.columns.iter().any(|k| k == key)))
-            .then_some(c.key.as_str())
-        })
+        let owner = self.fit_output_owner(key)?;
+        matches!(&self.column(owner)?.op.as_ref()?.kind, crate::ops::OpKind::Nonlinear(_)).then_some(owner)
     }
 }
 

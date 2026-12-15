@@ -51,12 +51,12 @@ impl Project {
             cx.long_name = format!("{name} 插值 X");
             cx.units = x_units;
             cx.comment = note.clone();
-            cx.data = fx.iter().map(|x| fmt_num(*x)).collect();
+            cx.data = ColumnData::computed(fx).into();
             let mut cy = Column::new("", Role::Y);
             cy.long_name = format!("{name} {kind}");
             cy.units = y_units;
             cy.comment = note;
-            cy.data = fy.iter().map(|y| fmt_num(*y)).collect();
+            cy.data = ColumnData::computed(fy).into();
             let result = self.write_result(
                 item,
                 vec![cx, cy],
@@ -78,24 +78,15 @@ impl Project {
 
     /// 平滑。来源是图形时，平滑曲线也加到图里。返回新列标识。
     pub fn smooth(&mut self, src: &Source, method: SmoothMethod, window: usize) -> Result<Vec<String>, String> {
-        if method == SmoothMethod::FftFilter {
-            let r = self.resolve(src)?;
-            for item in &r.items {
-                let book = self.book(item.book_id).unwrap();
-                let (xs, _, _) = get_xy(book, item);
-                if item.x.is_some() {
-                    crate::fft::sample_interval(&xs).map_err(|e| format!("{}：{e}", name_of(book, &item.y)))?;
-                }
-            }
-        }
-        let (r, made) = self.per_item_column(src, OpKind::Smooth { method, window }, |book, item, xs, ys| {
+        let op = OpKind::Smooth { method, window };
+        let (r, made) = self.try_per_item_column(src, op.clone(), |book, item, xs, ys| {
             let y = book.column(&item.y).unwrap();
-            (
-                analysis::smooth(xs, ys, method, window),
+            Ok((
+                op.checked_values(xs, ys, item.x.is_some())?,
                 format!("{} 平滑", y.display_name()),
                 y.units.clone(),
                 format!("{}，{} 点", method.label(), window.max(3) | 1),
-            )
+            ))
         })?;
         if let Some(gid) = r.graph_id {
             for (item, key) in &made {
@@ -172,7 +163,7 @@ impl Project {
             c.long_name = name.into();
             c.units = units.clone();
             c.comment = note.clone();
-            c.data = values.iter().map(|v| fmt_num(*v)).collect();
+            c.data = ColumnData::computed(values.to_vec()).into();
             if name == "平均" {
                 mean_key = key;
             }

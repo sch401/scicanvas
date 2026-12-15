@@ -215,6 +215,28 @@ fn from_json_with_theme_notice(text: &str) -> Result<(Project, bool), String> {
             }
         }
     }
+    if old_version < 41 {
+        migrate_poly_bands(&mut project);
+        // 旧版删列后可能遗留引用。仅处理确实缺失的普通来源，非法拟合配方仍交由校验拒绝。
+        for book in &mut project.books {
+            let mut missing = BTreeSet::new();
+            for column in &book.columns {
+                if let Some(op) = &column.op {
+                    if !matches!(&op.kind, crate::ops::OpKind::Nonlinear(_)) {
+                        missing.extend(
+                            std::iter::once(&op.y)
+                                .chain(&op.x)
+                                .filter(|k| book.column(k).is_none())
+                                .cloned(),
+                        );
+                    }
+                }
+            }
+            if !missing.is_empty() {
+                book.detach_sources(&missing.into_iter().collect::<Vec<_>>());
+            }
+        }
+    }
     let max_id = project
         .books
         .iter()
@@ -273,6 +295,56 @@ fn project_value(project: &Project) -> Result<Value, String> {
     }
     value["version"] = CURRENT_VERSION.into();
     Ok(value)
+}
+
+fn validate_fit_outputs<'a>(
+    book: &'a Book,
+    col: &'a crate::Column,
+    fit_outputs: &mut BTreeSet<&'a str>,
+) -> Result<(), String> {
+    use crate::ops::OpKind;
+    let Some(op) = &col.op else { return Ok(()) };
+    match &op.kind {
+        OpKind::Nonlinear(recipe) => recipe.validate()?,
+        OpKind::PolyFitY { bands, .. } => {
+            if bands.iter().any(|b| !(b.level > 0. && b.level < 1.)) {
+                return Err("多项式拟合的置信水平无效".into());
+            }
+        }
+        _ => return Ok(()),
+    }
+    if col.formula.is_some() {
+        return Err(format!("工作簿 {} 列 {}：拟合与列公式同时占用结果", book.name, col.key));
+    }
+    let mut outputs = BTreeSet::from([col.key.as_str()]);
+    for key in op.output_keys() {
+        if !outputs.insert(key.as_str())
+            || book.column(key).is_none()
+            || book.column(key).is_some_and(|c| c.formula.is_some() || c.op.is_some())
+        {
+            return Err(format!(
+                "工作簿 {} 列 {}：拟合输出列 {key} 缺失、重复或有其他计算定义",
+                book.name, col.key
+            ));
+        }
+    }
+    if outputs.iter().any(|key| !fit_outputs.insert(*key)) {
+        return Err(format!(
+            "工作簿 {} 列 {}：多次拟合重复占用同一输出列",
+            book.name, col.key
+        ));
+    }
+    if outputs.contains(op.y.as_str())
+        || op.x.as_ref().is_some_and(|x| outputs.contains(x.as_str()))
+        || book.column(&op.y).is_none()
+        || op.x.as_ref().is_some_and(|x| book.column(x).is_none())
+    {
+        return Err(format!(
+            "工作簿 {} 列 {}：拟合重算来源缺失或引用自身输出",
+            book.name, col.key
+        ));
+    }
+    Ok(())
 }
 
 fn validate(project: &Project) -> Result<(), String> {
@@ -343,42 +415,7 @@ fn validate(project: &Project) -> Result<(), String> {
                     }
                 }
             }
-            if let Some(op) = &col.op {
-                if let crate::ops::OpKind::Nonlinear(recipe) = &op.kind {
-                    recipe.validate()?;
-                    if col.formula.is_some() {
-                        return Err(format!("工作簿 {} 列 {}：拟合与列公式同时占用结果", book.name, col.key));
-                    }
-                    let mut outputs = BTreeSet::from([col.key.as_str()]);
-                    for key in recipe.output_keys() {
-                        if !outputs.insert(key.as_str())
-                            || book.column(key).is_none()
-                            || book.column(key).is_some_and(|c| c.formula.is_some() || c.op.is_some())
-                        {
-                            return Err(format!(
-                                "工作簿 {} 列 {}：非线性输出列 {key} 缺失、重复或有其他计算定义",
-                                book.name, col.key
-                            ));
-                        }
-                    }
-                    if outputs.iter().any(|key| !fit_outputs.insert(*key)) {
-                        return Err(format!(
-                            "工作簿 {} 列 {}：多次非线性拟合重复占用同一输出列",
-                            book.name, col.key
-                        ));
-                    }
-                    if outputs.contains(op.y.as_str())
-                        || op.x.as_ref().is_some_and(|x| outputs.contains(x.as_str()))
-                        || book.column(&op.y).is_none()
-                        || op.x.as_ref().is_some_and(|x| book.column(x).is_none())
-                    {
-                        return Err(format!(
-                            "工作簿 {} 列 {}：非线性重算来源缺失或引用自身输出",
-                            book.name, col.key
-                        ));
-                    }
-                }
-            }
+            validate_fit_outputs(book, col, &mut fit_outputs)?;
             if col.key.is_empty() || !keys.insert(&col.key) {
                 return Err(format!("工作簿 {} 的列标识为空或重复", book.name));
             }
@@ -432,7 +469,7 @@ fn validate(project: &Project) -> Result<(), String> {
 /// 单位写成 `名称 (单位)`，与导入时的拆分规则一致。
 pub fn book_csv(book: &Book) -> String {
     fn field(out: &mut String, text: &str) {
-        if text.contains([',', '"', '\r', '\n']) || text.trim() != text {
+        if text.contains([',', '"', '\r', '\n', '\t']) || text.trim() != text {
             out.push('"');
             out.push_str(&text.replace('"', "\"\""));
             out.push('"');
@@ -524,6 +561,8 @@ pub fn to_scv(project: &Project) -> Result<Vec<u8>, String> {
     });
     let manifest = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
 
+    check_entry_size(PROJECT_ENTRY, json.len() as u64)?;
+    check_entry_size(MANIFEST_ENTRY, manifest.len() as u64)?;
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let mut add = |name: &str, method: CompressionMethod, bytes: &[u8]| -> zip::result::ZipResult<()> {
         let options = SimpleFileOptions::default()
@@ -782,24 +821,26 @@ pub fn load_fit_function(path: &Path) -> Result<crate::nlfit::CustomFitDefinitio
     fit_function_from_json(&content)
 }
 
+fn check_entry_size(name: &str, bytes: u64) -> Result<(), String> {
+    if bytes > MAX_ENTRY_BYTES {
+        return Err(format!("{name} 过大，超过 2 GiB 上限"));
+    }
+    Ok(())
+}
+
 fn scv_text(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Option<String>, String> {
     let entry = match zip.by_name(name) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
         Err(e) => return Err(format!("不是有效的 .scv 文件：{e}")),
     };
-    let too_large = || format!("{name} 过大，无法打开");
-    if entry.size() > MAX_ENTRY_BYTES {
-        return Err(too_large());
-    }
+    check_entry_size(name, entry.size())?;
     let mut data = Vec::new();
     entry
         .take(MAX_ENTRY_BYTES + 1)
         .read_to_end(&mut data)
         .map_err(|e| format!("读取 {name} 失败：{e}"))?;
-    if data.len() as u64 > MAX_ENTRY_BYTES {
-        return Err(too_large());
-    }
+    check_entry_size(name, data.len() as u64)?;
     String::from_utf8(data)
         .map(Some)
         .map_err(|_| format!("{name} 不是 UTF-8 文本"))
@@ -899,6 +940,72 @@ fn write_atomic_with(
         let _ = std::fs::remove_file(&temporary);
     }
     result.map_err(|e| format!("{failure_prefix}{e}"))
+}
+
+/// v40 及以前的区间只在图中关联拟合 X。仅恢复同一网格上有唯一拟合曲线、
+/// 原始四列名称、来源和顺序都吻合的区间。用户手工绘制的曲线保持原样。
+fn migrate_poly_bands(project: &mut Project) {
+    use crate::ops::{FitBands, OpKind};
+    let mut grids: BTreeMap<(u64, String), BTreeSet<String>> = BTreeMap::new();
+    for layer in project.graphs.iter().flat_map(|g| g.page.layers()) {
+        for plot in layer.plots(&|id| project.book(id)) {
+            let m = plot.mapping;
+            let Some(x) = m.x else { continue };
+            if m.line_only && x.book == m.y.book {
+                grids.entry((x.book, x.col)).or_default().insert(m.y.col);
+            }
+        }
+    }
+    for ((id, x), ys) in grids {
+        let Some(book) = project.book_mut(id) else { continue };
+        let Some(grid) = book.column(&x).and_then(|c| c.op.as_ref()) else {
+            continue;
+        };
+        let OpKind::PolyFitX { order } = grid.kind else {
+            continue;
+        };
+        let mut owners = book.columns.iter().enumerate().filter(|(_, c)| {
+            ys.contains(&c.key)
+                && c.op.as_ref().is_some_and(|op| {
+                    matches!(&op.kind,OpKind::PolyFitY{order:n,bands} if *n==order && bands.is_empty())
+                        && op.x == grid.x
+                        && op.y == grid.y
+                        && op.rows == grid.rows
+                })
+        });
+        let Some((i, _)) = owners.next() else { continue };
+        if owners.next().is_some() {
+            continue;
+        }
+        let recovered: Vec<_> = book
+            .columns
+            .windows(4)
+            .filter_map(|cols| {
+                let prefix = cols[0].long_name.strip_suffix("% 置信下限")?;
+                let level = prefix.rsplit_once(' ')?.1.parse::<f64>().ok()? / 100.;
+                if !(level > 0. && level < 1.) {
+                    return None;
+                }
+                let labels = ["置信下限", "置信上限", "预测下限", "预测上限"];
+                let matches = cols.iter().zip(labels).all(|(c, label)| {
+                    c.independent_rows
+                        && c.derived_from.as_ref() == Some(&grid.y)
+                        && c.op.is_none()
+                        && c.formula.is_none()
+                        && ys.contains(&c.key)
+                        && c.long_name == format!("{prefix}% {label}")
+                        && c.comment.starts_with("t 分布；置信带")
+                });
+                matches.then(|| FitBands {
+                    columns: std::array::from_fn(|i| cols[i].key.clone()),
+                    level,
+                })
+            })
+            .collect();
+        if let Some(OpKind::PolyFitY { bands, .. }) = book.columns[i].op.as_mut().map(|op| &mut op.kind) {
+            *bands = recovered;
+        }
+    }
 }
 
 fn migrate_fit_state(project: &mut Project) {
@@ -1555,4 +1662,43 @@ mod round_two_column_formula_tests {
         assert_eq!(p.books[0].columns[1].values()[2], 150.);
         assert!(p.set_column_formula(1, "B", &format!("{formula}+A"), true).is_err());
     }
+}
+#[cfg(test)]
+#[test]
+fn scv_entries_share_the_same_read_and_write_limit() {
+    for name in [MANIFEST_ENTRY, PROJECT_ENTRY] {
+        assert!(check_entry_size(name, MAX_ENTRY_BYTES).is_ok());
+        assert!(check_entry_size(name, MAX_ENTRY_BYTES + 1).unwrap_err().contains(name));
+    }
+}
+#[cfg(test)]
+#[test]
+fn v40_polynomial_bands_recover_their_unique_grid_mapping() {
+    let mut p = Project::sample();
+    let (_, fits) = p
+        .fit_poly(
+            &crate::ops::Source::Book {
+                id: 1,
+                selected: vec!["B".into()],
+                rows: None,
+            },
+            1,
+        )
+        .unwrap();
+    let keys = p.poly_bands(&fits[0], 0.95).unwrap();
+    let mut old: Value = serde_json::from_str(&to_json(&p).unwrap()).unwrap();
+    old["version"] = 40.into();
+    for c in old["books"][0]["columns"].as_array_mut().unwrap() {
+        if let Some(y) = c.pointer_mut("/op/kind/PolyFitY").and_then(Value::as_object_mut) {
+            y.remove("bands");
+        }
+    }
+    let mut back = from_json(&old.to_string()).unwrap();
+    assert_eq!(back, p);
+    back.books[0].columns[1].set(0, "200".into());
+    assert!(back.recalc_computed(false).is_empty());
+    assert_ne!(
+        back.books[0].column(&keys[0]).unwrap().data,
+        p.books[0].column(&keys[0]).unwrap().data
+    );
 }

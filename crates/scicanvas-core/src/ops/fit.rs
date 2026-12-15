@@ -31,6 +31,23 @@ pub struct FitReport {
     pub curve: (String, String),
 }
 
+/// 两种拟合共用相同的区间计算及缺失值规则，顺序为置信下/上限和预测下/上限。
+pub(super) fn band_data(xs: &[f64], ys: &[f64], band: impl Fn(f64) -> (f64, f64, f64)) -> [ColumnData; 4] {
+    let mut columns: [Vec<f64>; 4] = std::array::from_fn(|_| Vec::with_capacity(xs.len()));
+    for (i, &x) in xs.iter().enumerate() {
+        let values = if x.is_finite() && ys.get(i).is_some_and(|y| y.is_finite()) {
+            let (y, c, p) = band(x);
+            [y - c, y + c, y - p, y + p]
+        } else {
+            [f64::NAN; 4]
+        };
+        for (column, value) in columns.iter_mut().zip(values) {
+            column.push(value);
+        }
+    }
+    columns.map(ColumnData::computed)
+}
+
 impl Project {
     /// 多项式拟合（阶数 1 即线性拟合）。每条数据新增“拟合 X”和拟合值两列（200 个等间距点），
     /// 并把拟合曲线加到图里。返回 (图形, 各条数据的拟合报告)。
@@ -48,7 +65,6 @@ impl Project {
             let book = self.book(item.book_id).unwrap();
             let (xs, ys, rows) = get_xy(book, item);
             let name = r.name(book, item);
-            let nrows = book.nrows();
             let Some(fit) = analysis::polyfit(&xs, &ys, order) else {
                 skipped.push(name);
                 continue;
@@ -61,18 +77,12 @@ impl Project {
                 .unwrap_or_default();
             let y_units = book.column(&item.y).map(|c| c.units.clone()).unwrap_or_default();
             // 逐点残差 Y − 拟合值，与原数据同一行；参与拟合之外的行留空
-            let mut residual = vec![String::new(); nrows];
-            for ((x, y), row) in xs.iter().zip(&ys).zip(&rows) {
-                residual[*row] = fmt_num(y - fit.eval(*x));
-            }
+            let residual = aligned_values(&rows, xs.iter().zip(&ys).map(|(x, y)| y - fit.eval(*x)));
             let mut cr = Column::new("", Role::Y);
             cr.long_name = format!("{} 残差", name);
             cr.units = y_units.clone();
             cr.comment = format!("{kind}：Y − 拟合值");
-            while residual.last().is_some_and(String::is_empty) {
-                residual.pop();
-            }
-            cr.data = residual.into_iter().collect();
+            cr.data = residual.into();
             let op = |kind: OpKind| {
                 Some(Operation {
                     kind,
@@ -84,22 +94,22 @@ impl Project {
                 })
             };
             cr.op = op(OpKind::PolyResidual { order });
-            const N: usize = 200;
-            let fx: Vec<f64> = (0..N)
-                .map(|i| fit.x_min + (fit.x_max - fit.x_min) * i as f64 / (N - 1) as f64)
-                .collect();
+            let fx: Vec<f64> = recalc::poly_grid(&fit).collect();
             let mut cx = Column::new("", Role::X);
             cx.long_name = format!("{} 拟合 X", name);
             cx.units = x_units;
             cx.comment = kind.clone();
-            cx.data = fx.iter().map(|x| fmt_num(*x)).collect();
+            cx.data = ColumnData::computed(fx.clone()).into();
             cx.op = op(OpKind::PolyFitX { order });
             let mut cy = Column::new("", Role::Y);
             cy.long_name = format!("{} {}", name, kind);
             cy.units = y_units;
             cy.comment = fit.equation();
-            cy.data = fx.iter().map(|x| fmt_num(fit.eval(*x))).collect();
-            cy.op = op(OpKind::PolyFitY { order });
+            cy.data = ColumnData::computed(fx.iter().map(|x| fit.eval(*x)).collect()).into();
+            cy.op = op(OpKind::PolyFitY {
+                order,
+                bands: Vec::new(),
+            });
             let result = self.write_result(
                 item,
                 vec![cr, cx, cy],
@@ -155,42 +165,18 @@ impl Project {
             .values();
         let units = book.column(y_key).map(|c| c.units.clone()).unwrap_or_default();
         let pct = fmt_num(level * 100.0);
-        let rows: Vec<(f64, f64, f64)> = xs
-            .iter()
-            .enumerate()
-            .map(|(i, x)| {
-                if ys.get(i).is_some_and(|y| y.is_finite()) {
-                    band(*x)
-                } else {
-                    (f64::NAN, f64::NAN, f64::NAN)
-                }
-            })
-            .collect();
+        if !(level > 0.0 && level < 1.0) {
+            return Err("置信水平应在 0 和 1 之间".into());
+        }
+        let data = band_data(&xs, &ys, band);
         let mut columns = vec![];
-        // 依次为置信下限、置信上限、预测下限、预测上限
-        let value = |i: usize, b: &(f64, f64, f64)| match i {
-            0 => b.0 - b.1,
-            1 => b.0 + b.1,
-            2 => b.0 - b.2,
-            _ => b.0 + b.2,
-        };
-        for (i, label) in ["置信下限", "置信上限", "预测下限", "预测上限"].into_iter().enumerate() {
+        for (label, values) in ["置信下限", "置信上限", "预测下限", "预测上限"].into_iter().zip(data) {
             let mut c = Column::new("", Role::Y);
             c.long_name = format!("{name} {pct}% {label}");
             c.independent_rows = true;
             c.units = units.clone();
             c.comment = "t 分布；置信带为拟合曲线的不确定度，预测带另含残差方差".into();
-            c.data = xs
-                .iter()
-                .zip(&rows)
-                .map(|(x, b)| {
-                    if x.is_finite() {
-                        fmt_num(value(i, b))
-                    } else {
-                        String::new()
-                    }
-                })
-                .collect();
+            c.data = values.into();
             columns.push(c);
         }
         let source = Item {
@@ -209,6 +195,22 @@ impl Project {
             visible_only: false,
         };
         self.bind_results(&item, &keys, ResultLink::Matching)?;
+        let owner = self
+            .book_mut(book_id)
+            .unwrap()
+            .columns
+            .iter_mut()
+            .find(|c| c.key == curve.1)
+            .unwrap();
+        let bands = match owner.op.as_mut().map(|op| &mut op.kind) {
+            Some(OpKind::PolyFitY { bands, .. }) => bands,
+            Some(OpKind::Nonlinear(recipe)) => &mut recipe.bands,
+            _ => return Ok(keys),
+        };
+        bands.push(FitBands {
+            columns: keys.clone().try_into().unwrap(),
+            level,
+        });
         Ok(keys)
     }
 
@@ -241,28 +243,10 @@ impl Project {
             }
         }
         let fit = r.fit.clone();
-        let keys = self.add_bands(r.book_id, &r.y_key, &r.curve, &r.name, level, |x| {
+        self.add_bands(r.book_id, &r.y_key, &r.curve, &r.name, level, |x| {
             let (c, p) = fit.band(x, level);
             (fit.eval(x), c, p)
-        })?;
-        if let Some(Operation {
-            kind: OpKind::Nonlinear(recipe),
-            ..
-        }) = &mut self
-            .book_mut(r.book_id)
-            .unwrap()
-            .columns
-            .iter_mut()
-            .find(|c| c.key == r.curve.1)
-            .unwrap()
-            .op
-        {
-            recipe.bands.push(FitBands {
-                columns: keys.clone().try_into().unwrap(),
-                level,
-            });
-        }
-        Ok(keys)
+        })
     }
 
     /// 残差图：各条拟合的残差对 X 的散点图，新建在工作簿所在目录。
@@ -381,12 +365,12 @@ impl Project {
             cx.long_name = format!("{name} {} 拟合 X", fit.model.name());
             cx.units = x_units;
             cx.comment = fit.model.formula().into();
-            cx.data = fx.iter().map(|x| fmt_num(*x)).collect();
+            cx.data = ColumnData::computed(fx.clone()).into();
             let mut cy = Column::new("", Role::Y);
             cy.long_name = format!("{name} {} 拟合", fit.model.name());
             cy.units = y_units;
             cy.comment = fit_comment(&fit);
-            cy.data = fit.sample(&fx).into_iter().map(fmt_num).collect();
+            cy.data = ColumnData::computed(fit.sample(&fx)).into();
             let result = self.write_result(
                 item,
                 vec![cx, cy],
@@ -514,10 +498,7 @@ impl Project {
             c.long_name = long_name;
             c.units = x_units.clone();
             c.comment = note.clone();
-            c.data = inv
-                .iter()
-                .map(|v| v.as_ref().map_or(String::new(), |v| fmt_num(pick(v))))
-                .collect();
+            c.data = ColumnData::computed(inv.iter().map(|v| v.as_ref().map_or(f64::NAN, pick)).collect()).into();
             while c.data.last().is_some_and(|s| s.is_empty()) {
                 c.data.pop();
             }

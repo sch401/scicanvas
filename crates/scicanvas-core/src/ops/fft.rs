@@ -4,23 +4,11 @@ use super::*;
 impl Project {
     /// FFT 滤波：每条曲线的滤波结果写成新列；来源是图形时也加到图里。X 需要等间距。
     pub fn fft_filter(&mut self, src: &Source, kind: crate::fft::FilterKind) -> Result<Vec<String>, String> {
-        let r = self.resolve(src)?;
-        for item in &r.items {
-            let book = self.book(item.book_id).unwrap();
-            let (xs, _, _) = get_xy(book, item);
-            if item.x.is_some() && xs.len() >= 2 {
-                crate::fft::sample_interval(&xs).map_err(|e| format!("{}：{e}", name_of(book, &item.y)))?;
-            }
-        }
-        let (r, made) = self.per_item_column(src, OpKind::FftFilter { kind }, |book, item, xs, ys| {
+        let op = OpKind::FftFilter { kind };
+        let (r, made) = self.try_per_item_column(src, op.clone(), |book, item, xs, ys| {
             let y = book.column(&item.y).unwrap();
-            let dt = if item.x.is_some() {
-                crate::fft::sample_interval(xs).unwrap_or(1.0)
-            } else {
-                1.0
-            };
-            (
-                crate::fft::filter(ys, dt, kind).unwrap_or_else(|_| vec![f64::NAN; ys.len()]),
+            Ok((
+                op.checked_values(xs, ys, item.x.is_some())?,
                 format!(
                     "{} {}",
                     y.display_name(),
@@ -28,7 +16,7 @@ impl Project {
                 ),
                 y.units.clone(),
                 format!("FFT 滤波：{}", kind.label()),
-            )
+            ))
         })?;
         if let Some(gid) = r.graph_id {
             for (item, key) in &made {
@@ -82,7 +70,7 @@ impl Project {
             let c = nb.columns.iter_mut().find(|c| c.key == k).unwrap();
             c.long_name = name.into();
             c.comment = format!("{title}，{} 点，归一化", va.len());
-            c.data = values.iter().map(|v| fmt_num(*v)).collect();
+            c.data = ColumnData::computed(values).into();
             ykey = k;
         }
         self.books.push(nb);
@@ -148,7 +136,7 @@ impl Project {
                 c.long_name = long_name.into();
                 c.units = units.into();
                 c.comment = note.clone();
-                c.data = values.iter().map(|v| fmt_num(*v)).collect();
+                c.data = ColumnData::computed(values.to_vec()).into();
                 if long_name == "幅值" {
                     amp_key = k;
                 }
@@ -244,7 +232,7 @@ impl Project {
             c.long_name = long_name.into();
             c.units = units.into();
             c.comment = note.clone();
-            c.data = values.iter().map(|v| fmt_num(*v)).collect();
+            c.data = ColumnData::computed(values.to_vec()).into();
             if long_name == "实部" {
                 re_out_key = k;
             }
@@ -337,7 +325,7 @@ impl Project {
                 c.long_name = long_name.into();
                 c.units = units.into();
                 c.comment = note.clone();
-                c.data = peaks.iter().map(|p| fmt_num(get(p, &xs))).collect();
+                c.data = ColumnData::computed(peaks.iter().map(|p| get(p, &xs)).collect()).into();
             }
             self.books.push(nb);
             self.move_project_item(id, self.folder_of(item.book_id))?;

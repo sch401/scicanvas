@@ -119,6 +119,9 @@ impl SciApp {
                 c: c0 + index % width,
                 r: r0 + index / width,
             };
+            if state.selected_only && !book.row_visible(cell.r) {
+                return None;
+            }
             let column = &book.columns[cell.c];
             (cell.r < column.data.len()
                 && matches_text(
@@ -179,7 +182,12 @@ impl SciApp {
                 }
                 let mut changed = 0;
                 let mut rejected = 0;
+                // 一次性记录可见行，替换筛选列本身时选区保持不变。
+                let mask = if state.selected_only { book.visible_mask() } else { None };
                 for r in r0..=r1 {
+                    if !scicanvas_core::filter::visible_at(mask.as_deref(), r) {
+                        continue;
+                    }
                     for c in c0..=c1 {
                         let col = &mut book.columns[c];
                         if r >= col.data.len() {

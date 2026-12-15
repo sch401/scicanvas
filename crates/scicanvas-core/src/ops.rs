@@ -6,6 +6,7 @@ use crate::interpolate::{self, InterpMethod};
 use crate::model::{fmt_num, round_sig, Book, Column, Graph, PlotType, Project, Role};
 use crate::page::{CurveStyle, Layer};
 use crate::plotspec::{default_x, CurveMapping, DataRef, Plot};
+use crate::ColumnData;
 
 mod baseline;
 mod calculus;
@@ -38,6 +39,18 @@ use columns::{analysis_plot, ResultLink};
 pub(crate) use resolve::y_errors;
 use resolve::{name_of, x_for};
 
+/// 原工作表中的空缺行保留，末尾空行省略。初次计算和重算使用同一套行映射。
+fn aligned_values(rows: &[usize], values: impl IntoIterator<Item = f64>) -> ColumnData {
+    let mut data = vec![f64::NAN; rows.last().map_or(0, |r| r + 1)];
+    for (&row, value) in rows.iter().zip(values) {
+        data[row] = value;
+    }
+    while data.last().is_some_and(|v| !v.is_finite()) {
+        data.pop();
+    }
+    ColumnData::computed(data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,6 +61,156 @@ mod tests {
             selected: sel.iter().map(|s| s.to_string()).collect(),
             rows: None,
         }
+    }
+
+    #[test]
+    fn chained_formulas_keep_full_precision_and_clear_when_the_input_empties() {
+        let mut p = Project::sample();
+        let a = vec![1000001.0, 1000002.0, 1000003.0, 1.2345678912345e-12, 1.000000000000001];
+        p.books[0].columns[0].data = ColumnData::computed(a.clone()).into();
+        p.set_column_formula(1, "B", "A", true).unwrap();
+        p.set_column_formula(1, "C", "B-A", true).unwrap();
+        assert_eq!(p.books[0].column("B").unwrap().values(), a);
+        assert_eq!(p.books[0].column("C").unwrap().values(), vec![0.; 5]);
+        p.books[0].columns[0].data.clear();
+        assert!(p.recalc_computed(false).is_empty());
+        assert!(p.books[0].columns.iter().all(|c| c.data.is_empty()));
+        p.books[0].columns[0].set(0, "1000001".into());
+        assert!(p.recalc_computed(false).is_empty());
+        assert_eq!(p.books[0].columns[2].values(), vec![0.]);
+    }
+
+    #[test]
+    fn ordinary_results_do_not_rebind_when_source_keys_are_reused() {
+        let mut p = Project::sample();
+        let k = p.differentiate(&book_src(&["B"])).unwrap().remove(0);
+        let before = p.books[0].column(&k).unwrap().data.clone();
+        p.delete_columns(1, &["B".into()]);
+        assert_eq!(p.books[0].push_column(Role::Y), "B");
+        p.books[0].columns.last_mut().unwrap().data = ColumnData::computed(vec![0., 100., 200., 300.]).into();
+        assert!(p.recalc_computed(true).is_empty());
+        let result = p.books[0].column(&k).unwrap();
+        assert_eq!(result.data, before);
+        assert!(result.op.is_none() && result.derived_from.is_none());
+    }
+
+    #[test]
+    fn missing_formula_inputs_stay_reserved_until_the_reference_is_edited() {
+        let mut p = Project::sample();
+        p.set_column_formula(1, "C", "B*2", true).unwrap();
+        let before = p.books[0].column("C").unwrap().data.clone();
+        p.delete_columns(1, &["B".into()]);
+        assert_ne!(p.books[0].push_column(Role::Y), "B");
+        assert!(p.recalc_computed(false)[0].contains("没有列 B"));
+        let c = p.books[0].column("C").unwrap();
+        assert_eq!(c.formula.as_deref(), Some("B*2"));
+        assert_eq!(c.data, before);
+        p.set_column_formula(1, "C", "A*2", true).unwrap();
+        assert_eq!(p.books[0].next_key(), "B");
+    }
+
+    #[test]
+    fn smoothing_keeps_fractional_values_in_storage_and_recalculation() {
+        let mut p = Project::sample();
+        p.books[0].columns[1].data = ColumnData::computed(vec![0., 1., 0.]).into();
+        let key = p
+            .smooth(&book_src(&["B"]), SmoothMethod::MovingAverage, 3)
+            .unwrap()
+            .remove(0);
+        assert_eq!(p.books[0].column(&key).unwrap().data.f64_at(1), Some(1. / 3.));
+        p.books[0].columns[1].set(1, "2".into());
+        assert!(p.recalc_computed(false).is_empty());
+        assert_eq!(p.books[0].column(&key).unwrap().data.f64_at(1), Some(2. / 3.));
+    }
+
+    #[test]
+    fn polynomial_curve_and_bands_follow_edits_together() {
+        for order in [1, 2] {
+            let mut p = Project::default();
+            p.new_book();
+            p.books[0] = crate::csv::book_from_text(1, "fit", "x,y\n0,1\n1,3\n2,4\n3,7\n4,11");
+            let src = book_src(&["B"]);
+            let (_, reports) = p.fit_poly(&src, order).unwrap();
+            let band = p.poly_bands(&reports[0], 0.95).unwrap();
+            let curve = &reports[0].curve.1;
+            let old = p.books[0].column(&band[0]).unwrap().data.clone();
+            let next = p.books[0].push_column(Role::Y);
+            p.set_column_formula(1, &next, &format!("{}+1", band[0]), true).unwrap();
+            #[cfg(feature = "serde")]
+            {
+                use crate::project_file::{from_scv, to_scv};
+                p = from_scv(&to_scv(&p).unwrap()).unwrap();
+            }
+            p.books[0].columns[1].set(4, "111".into());
+            assert!(p.recalc_computed(false).is_empty());
+            let mut fresh = p.clone();
+            let (_, new) = fresh.fit_poly(&src, order).unwrap();
+            let expected = fresh.poly_bands(&new[0], 0.95).unwrap();
+            let b = &p.books[0];
+            assert_ne!(b.column(&band[0]).unwrap().data, old);
+            assert_eq!(b.column(curve).unwrap().comment, new[0].fit.equation());
+            assert_eq!(
+                b.column(&next).unwrap().values()[0],
+                b.column(&band[0]).unwrap().values()[0] + 1.
+            );
+            for (k, want) in band.iter().zip(expected) {
+                assert_eq!(b.column(k).unwrap().data, fresh.books[0].column(&want).unwrap().data);
+            }
+            p.delete_columns(1, &band[..1]);
+            let errors = p.recalc_computed(false);
+            assert_eq!(errors.len(), 1);
+            assert!(errors[0].contains(&format!("没有列 {}", band[0])));
+            assert!(p.books[0].fit_output_owner(&band[1]).is_none());
+            #[cfg(feature = "serde")]
+            crate::project_file::to_json(&p).unwrap();
+        }
+    }
+
+    #[test]
+    fn filtered_fit_uses_the_same_rows_for_the_plot_and_the_fit() {
+        use crate::filter::{Filter, FilterRule};
+        let mut p = Project::sample();
+        let b = &mut p.books[0];
+        b.filter = Some(Filter {
+            rules: [(
+                "A".into(),
+                FilterRule::Number {
+                    min: None,
+                    max: Some(1.5),
+                },
+            )]
+            .into(),
+            visible_only: true,
+        });
+        let src = Source::Visible(Box::new(book_src(&["B"])));
+        let (id, r) = p.fit_poly(&src, 1).unwrap();
+        assert_ne!(id, 2);
+        assert_eq!(r[0].fit.n, 4);
+        let layer = p.graph(id).unwrap().first_layer();
+        let (_, series) = layer.series(&p.books[0]);
+        assert_eq!(series[0].rows, vec![0, 1, 2, 3]);
+        assert_eq!(series[1].rows.len(), 200);
+    }
+
+    #[test]
+    fn irregular_sampling_invalidates_fft_results_until_the_grid_is_fixed() {
+        let mut p = Project::sample();
+        let src = book_src(&["B"]);
+        let filter = p
+            .fft_filter(&src, crate::fft::FilterKind::LowPass(0.3))
+            .unwrap()
+            .remove(0);
+        let smooth = p.smooth(&src, SmoothMethod::FftFilter, 5).unwrap().remove(0);
+        let results = |p: &Project| [&filter, &smooth].map(|k| p.books[0].column(k).unwrap().data.clone());
+        let original = results(&p);
+        p.books[0].columns[0].set(2, "1.2".into());
+        let errors = p.recalc_computed(false);
+        assert_eq!(errors.len(), 2);
+        assert!(errors.iter().all(|e| e.contains("不等间距")));
+        assert!(results(&p).iter().all(|data| data.is_empty()));
+        p.books[0].columns[0].set(2, "1".into());
+        assert!(p.recalc_computed(true).is_empty());
+        assert_eq!(results(&p), original);
     }
 
     #[test]
@@ -319,9 +482,9 @@ mod tests {
         assert_eq!(p.set_column_values(1, "B", "B + sqrt(B) * A - i").unwrap(), 3);
         let b = &p.book(1).unwrap().columns[1].data;
         let want = 10.0 + 10f64.sqrt() - 1.0;
-        assert_eq!(b.text_at(0), fmt_num(want));
+        assert_eq!(b.f64_at(0), Some(want));
         assert_eq!(b.text_at(1), "");
-        assert_eq!(b.text_at(2), fmt_num(30.0 + 30f64.sqrt() * 3.0 - 3.0));
+        assert_eq!(b.f64_at(2), Some(30.0 + 30f64.sqrt() * 3.0 - 3.0));
         assert_eq!(b.len(), 3, "trailing blanks trimmed");
         // 不引用列时按已有行数
         let rows = p.book(1).unwrap().nrows();
@@ -503,7 +666,7 @@ mod tests {
         assert_eq!(back.len(), 32);
         assert!((t[1] - 0.01).abs() < 1e-12 && (t[31] - 0.31).abs() < 1e-12);
         for (b, y) in back.iter().zip(&ys) {
-            // 频谱表按 fmt_num 存 8 位有效数字
+            // 频谱表保留计算精度
             assert!((b - y).abs() < 1e-6, "{b} vs {y}");
         }
         assert_eq!(p.graph(gid).unwrap().first_layer().book_id, Some(out));
@@ -576,7 +739,7 @@ mod tests {
         assert_eq!((col(0).role, col(1).role), (Role::Y, Role::YError));
         assert_eq!(col(0).data, ["3", "4.5"]);
         // 行 1：1、2、6 的样本标准差 √7，标准误 √(7/3)
-        assert_eq!(col(1).data.text_at(0), fmt_num(7f64.sqrt()));
+        assert_eq!(col(1).data.f64_at(0), Some(7f64.sqrt()));
         assert_eq!(col(2).data.text_at(1), fmt_num(0.5));
         assert_eq!(col(3).data, ["3", "2", "0"]);
         assert!(p.row_stats(1, &keys[..1]).is_err());

@@ -110,7 +110,7 @@ pub(crate) fn is_date_format(id: u16, code: Option<&str>) -> bool {
     plain != "general" && plain.chars().any(|c| matches!(c, 'y' | 'm' | 'd' | 'h' | 's'))
 }
 
-/// Excel 日期序列号 → 文字（按秒取整）：整天写 `2026-10-18`，整分钟写 `2026-10-18 14:30`，否则带秒。
+/// 保留毫秒，整分和整日沿用原来的简写。
 /// 1900 日期制以 1899-12-30 为 0（与 Excel 自 1900-03-01 起一致），1904 日期制以 1904-01-01 为 0。
 pub(crate) fn excel_date_text(serial: f64, date1904: bool) -> Option<String> {
     if !serial.is_finite() || serial < 0.0 || serial > 2_958_466.0 {
@@ -121,14 +121,16 @@ pub(crate) fn excel_date_text(serial: f64, date1904: bool) -> Option<String> {
     } else {
         chrono::NaiveDate::from_ymd_opt(1899, 12, 30)?
     };
-    let secs = (serial * 86_400.0).round() as i64;
-    let t = base.and_hms_opt(0, 0, 0)? + chrono::Duration::seconds(secs);
-    let pattern = if secs % 86_400 == 0 {
+    let millis = (serial * 86_400_000.0).round() as i64;
+    let t = base.and_hms_opt(0, 0, 0)? + chrono::Duration::milliseconds(millis);
+    let pattern = if millis % 86_400_000 == 0 {
         "%Y-%m-%d"
-    } else if secs % 60 == 0 {
+    } else if millis % 60_000 == 0 {
         "%Y-%m-%d %H:%M"
-    } else {
+    } else if millis % 1000 == 0 {
         "%Y-%m-%d %H:%M:%S"
+    } else {
+        "%Y-%m-%d %H:%M:%S%.3f"
     };
     Some(t.format(pattern).to_string())
 }

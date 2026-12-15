@@ -131,3 +131,44 @@ fn weight_is_saved_in_v24_and_omitted_when_unweighted() {
     assert_eq!(recipe.weight, FitWeight::None);
     assert!(!column.fit_report.as_deref().unwrap().fit.weighted);
 }
+#[test]
+fn computed_errors_are_updated_before_the_weighted_fit_in_one_pass() {
+    let mut p = project(|_| 1.);
+    let b = &mut p.books[0];
+    b.columns[2].role = Role::Ignore;
+    b.push_column(Role::Ignore);
+    b.push_column(Role::Ignore);
+    let sigma = b.push_column(Role::YError);
+    b.columns.last_mut().unwrap().error_for = Some("B".into());
+    p.set_column_formula(1, &sigma, "A*C+1", true).unwrap();
+    p.delete_columns(1, &["D".into(), "E".into()]);
+    let (_, reports) = p
+        .nlfit_weighted(
+            &source(),
+            FitFunction::Builtin(Model::ExpDec1),
+            None,
+            &[],
+            &[],
+            FitWeight::YError,
+        )
+        .unwrap();
+    assert!(reports[0].curve.1 < sigma);
+    let i = p.books[0].column_index("C").unwrap();
+    p.books[0].columns[i].set(2, "100".into());
+    assert!(p.recalc_computed(false).is_empty());
+    let values = |k: &str| p.books[0].column(k).unwrap().values();
+    let expected = nlfit::fit_function_weighted(
+        FitFunction::Builtin(Model::ExpDec1),
+        &values("A"),
+        &values("B"),
+        Some(&values(&sigma)),
+        None,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let actual = p.nlfit_report(&reports[0]).unwrap();
+    assert_ne!(reports[0].fit.params, expected.params);
+    assert_eq!(actual.fit.params, expected.params);
+    assert!(actual.current);
+}

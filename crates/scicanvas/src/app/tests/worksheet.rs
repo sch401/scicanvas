@@ -1786,3 +1786,46 @@ fn set_values_and_fill_dialogs_know_the_sheet_is_filtered() {
     app.open_fill_dialog();
     assert!(matches!(app.dialog, Some(Dialog::Fill { filtered: true, .. })));
 }
+#[test]
+fn filtered_selection_replaces_and_deletes_only_visible_rows() {
+    use scicanvas_core::filter::{Filter, FilterRule};
+    let mut app = app();
+    app.active = Some(1);
+    let book = app.project.book_mut(1).unwrap();
+    book.columns[0].data = ["1", "0", "1", "0", "1"].map(str::to_string).to_vec().into();
+    book.columns[1].data = ["7", "7", "7", "7", "7"].map(str::to_string).to_vec().into();
+    book.columns[2].data = ["1", "2", "3", "4", "5"].map(str::to_string).to_vec().into();
+    book.filter = Some(Filter {
+        rules: [(
+            "A".into(),
+            FilterRule::Number {
+                min: Some(1.),
+                max: None,
+            },
+        )]
+        .into(),
+        visible_only: false,
+    });
+    let range = Range {
+        a: Cell { c: 1, r: 0 },
+        b: Cell { c: 1, r: 4 },
+    };
+    app.sheets.entry(1).or_default().range = Some(range);
+    app.open_find_replace(true);
+    let Some(Dialog::FindReplace(state)) = &mut app.dialog else {
+        panic!()
+    };
+    state.needle = "7".into();
+    state.replacement = "8".into();
+    app.find_next();
+    app.find_next();
+    assert_eq!(app.sheets[&1].range, Some(Range::single(1, 2)));
+    app.replace_matches(true);
+    assert_eq!(app.project.books[0].columns[1].data, ["8", "7", "8", "7", "8"]);
+    app.dialog = None;
+    app.sheets.get_mut(&1).unwrap().range = Some(range);
+    let before = app.project.clone();
+    app.run_command("row.delete");
+    assert_eq!(app.project.books[0].columns[2].data, ["2", "4"]);
+    roundtrip(&mut app, &before);
+}

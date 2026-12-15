@@ -208,8 +208,13 @@ impl SciApp {
             self.status_warn("请先选择单元格".into());
             return;
         };
-        self.project.insert_rows(bid, r.r0(), r.rows());
-        self.status_ok(format!("已在第 {} 行上方插入 {} 行", r.r0() + 1, r.rows()));
+        let count = self
+            .project
+            .book(bid)
+            .filter(|b| b.filter.is_some())
+            .map_or_else(|| r.rows(), |b| b.visible_range_rows(r.r0(), r.r1()).len());
+        self.project.insert_rows(bid, r.r0(), count);
+        self.status_ok(format!("已在第 {} 行上方插入 {} 行", r.r0() + 1, count));
     }
 
     /// 删除选区覆盖的整行（所有列）。
@@ -219,13 +224,15 @@ impl SciApp {
             self.status_warn("请先选择单元格".into());
             return;
         };
-        self.project.delete_rows(bid, r.r0(), r.r1());
+        let count = self.project.delete_visible_rows(bid, r.r0(), r.r1());
         if let Some(st) = self.sheets.get_mut(&bid) {
             st.range = Some(Range::single(r.c0(), r.r0()));
         }
         {
             let status_kind = StatusKind::Success;
-            let text: String = if r.rows() == 1 {
+            let text: String = if count != r.rows() {
+                format!("已删除 {count} 个可见行")
+            } else if r.rows() == 1 {
                 format!("已删除第 {} 行", r.r0() + 1)
             } else {
                 format!("已删除第 {}–{} 行", r.r0() + 1, r.r1() + 1)

@@ -63,16 +63,13 @@ impl Project {
                 visible_only: item.visible_only,
                 mode: RecalcMode::Auto,
             });
-            c.data = vec![String::new(); book.nrows()].into();
-            for (k, &row) in idx.iter().enumerate() {
-                let v = ys[k] - bv.get(row).copied().unwrap_or(f64::NAN);
-                if v.is_finite() {
-                    c.data.set_text(row, fmt_num(v));
-                }
-            }
-            while c.data.last().is_some_and(|s| s.is_empty()) {
-                c.data.pop();
-            }
+            c.data = aligned_values(
+                &idx,
+                ys.iter()
+                    .zip(&idx)
+                    .map(|(y, &row)| y - bv.get(row).copied().unwrap_or(f64::NAN)),
+            )
+            .into();
             let key = self
                 .write_result(item, vec![c], ResultLink::None)?
                 .columns

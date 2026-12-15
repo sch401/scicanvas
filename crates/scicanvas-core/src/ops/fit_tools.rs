@@ -59,16 +59,16 @@ impl Project {
             visible_only: operation.visible_only,
         };
         let (xs, ys, indices) = get_xy(book, &item);
-        let mut values = vec![String::new(); book.column(&operation.y).unwrap().data.len()];
+        let mut values = vec![f64::NAN; book.column(&operation.y).unwrap().data.len()];
         for ((x, y), row) in xs.iter().zip(ys).zip(indices) {
-            values[row] = fmt_num(y - report.fit.eval(*x));
+            values[row] = y - report.fit.eval(*x);
         }
         let mut column = Column::new("", Role::Y);
         column.long_name = format!("{} 残差", report.name);
         column.units = book.column(&operation.y).unwrap().units.clone();
         column.comment = "残差 = Y − 拟合值，随原拟合重算".into();
         column.derived_from = Some(operation.y.clone());
-        column.data = values.into();
+        column.data = ColumnData::computed(values).into();
         let key = self.insert_result_column(report.book_id, &operation.y, column).unwrap();
         let owner = self
             .book_mut(report.book_id)
@@ -223,10 +223,13 @@ impl Project {
             c.long_name = format!("{sample_name} {}", [direction, "标准误", "95% 区间 ±"][i]);
             c.comment = comment.clone();
             c.units = units.clone();
-            c.data = result
-                .iter()
-                .map(|r| r.map_or(String::new(), |(v, se, half)| fmt_num([v, se, half][i])))
-                .collect();
+            c.data = ColumnData::computed(
+                result
+                    .iter()
+                    .map(|r| r.map_or(f64::NAN, |(v, se, half)| [v, se, half][i]))
+                    .collect(),
+            )
+            .into();
             c
         });
         let item = Item {

@@ -577,6 +577,15 @@ fn vector_compat_fixture(mode: &str) -> Project {
                 3,
             )
             .unwrap();
+            // 重建 v14 样本当时写入的有效数字，继续逐字节核对历史 JSON 和 SVG。
+            for c in p
+                .books
+                .iter_mut()
+                .flat_map(|b| &mut b.columns)
+                .filter(|c| c.op.is_some())
+            {
+                c.data = c.values().into_iter().map(scicanvas_core::fmt_num).collect();
+            }
         }
         "rows" => {
             p.insert_rows(foreign, 1, 2);

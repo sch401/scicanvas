@@ -1,5 +1,11 @@
 # 项目文件格式
 
+## v41 多项式拟合区间联动
+
+线性和多项式拟合的结果列在 PolyFitY 中保存可选的 bands。每组记录置信水平以及置信下限、置信上限、预测下限和预测上限四个列标识。拟合值、方程和区间使用同一组数据重算。删除来源列后，普通分析结果保留为静态值。列公式保留原文并提示缺列，仍被引用的短名在修改公式后才可复用。保存时对 project.json 与 manifest.json 采用和读取时相同的 2 GiB 上限。
+
+支持读取 v0–v40。旧项目通过图形中的拟合 X 网格、唯一的拟合曲线、来源和完整的四列区间恢复关联。其余区间列保留原值。SCV 容器版本仍为 1。
+
 ## v40 坐标轴外观与刻度间隔
 
 Layer 新增 axis_style（AxisStyle）和 x_ticks / y_ticks / y2_ticks（TickSpacing）。外观含 axis_width_pt、tick_width_pt、major_len_pt、minor_len_pt、tick_font_pt、label_font_pt、title_font_pt、legend_font_pt，均为可选数值，单位是导出页面最终 pt；显式值不乘页面比例。None 沿用原有常量与页面比例，刻度线宽 None 跟随轴线。间隔含可选 major_step（数据单位；对数为整数数量级）和 minor_count（0–9）。四个字段全默认时省略，旧项目缺少字段时读取为默认；读取 v0–v39，新保存为 v40，SCV 容器仍为 1。

@@ -175,8 +175,9 @@ impl Project {
         }
         for graph in &self.graphs {
             if let Some(index) = graph.page.layers().iter().position(|g| {
-                g.plot(&DataRef::new(item.book_id, &item.y), &|id| self.book(id))
-                    .is_some()
+                g.visible_only == item.visible_only
+                    && g.plot(&DataRef::new(item.book_id, &item.y), &|id| self.book(id))
+                        .is_some()
                     && g.transform == crate::plotspec::Transform::Identity
             }) {
                 return Ok((graph.id, index));
@@ -188,6 +189,7 @@ impl Project {
         g.first_layer_mut().x_key = item.x.clone();
         g.first_layer_mut().plot_type = PlotType::Scatter;
         g.first_layer_mut().rows = item.rows;
+        g.first_layer_mut().visible_only = item.visible_only;
         let book = self.book(item.book_id).unwrap();
         let layer = g.first_layer_mut();
         let plot = analysis_plot(layer, book, &item.y, None, false, None);
@@ -234,30 +236,31 @@ impl Project {
         op: OpKind,
         mut f: impl FnMut(&Book, &Item, &[f64], &[f64]) -> (Vec<f64>, String, String, String),
     ) -> Result<(Resolved, Vec<(Item, String)>), String> {
+        self.try_per_item_column(src, op, |b, i, x, y| Ok(f(b, i, x, y)))
+    }
+
+    /// 先计算全部输入，再统一写列，某组采样异常时不留下部分结果。
+    pub(super) fn try_per_item_column(
+        &mut self,
+        src: &Source,
+        op: OpKind,
+        mut f: impl FnMut(&Book, &Item, &[f64], &[f64]) -> Result<(Vec<f64>, String, String, String), String>,
+    ) -> Result<(Resolved, Vec<(Item, String)>), String> {
         let r = self.resolve(src)?;
-        let mut made = vec![];
+        let mut columns = Vec::new();
         for item in &r.items {
             let book = self.book(item.book_id).unwrap();
             let (xs, ys, idx) = get_xy(book, item);
             if xs.len() < 3 {
                 continue;
             }
-            let (vals, long_name, units, comment) = f(book, item, &xs, &ys);
-            let nrows = book.nrows();
-            let mut data = vec![String::new(); nrows];
-            for (k, &row) in idx.iter().enumerate() {
-                if vals[k].is_finite() {
-                    data[row] = fmt_num(vals[k]);
-                }
-            }
-            while data.last().is_some_and(|s| s.is_empty()) {
-                data.pop();
-            }
+            let (vals, long_name, units, comment) =
+                f(book, item, &xs, &ys).map_err(|e| format!("{}：{e}", name_of(book, &item.y)))?;
             let mut c = Column::new("", Role::Y);
             c.long_name = long_name;
             c.units = units;
             c.comment = comment;
-            c.data = data.into();
+            c.data = aligned_values(&idx, vals).into();
             c.op = Some(Operation {
                 kind: op.clone(),
                 y: item.y.clone(),
@@ -266,6 +269,10 @@ impl Project {
                 visible_only: item.visible_only,
                 mode: RecalcMode::Auto,
             });
+            columns.push((item, c));
+        }
+        let mut made = Vec::with_capacity(columns.len());
+        for (item, c) in columns {
             let key = self
                 .write_result(item, vec![c], ResultLink::None)?
                 .columns
@@ -293,11 +300,11 @@ impl Project {
         }
         let book = self.book_mut(book_id).ok_or("找不到工作簿")?;
         book.column(target).ok_or("找不到目标列")?;
-        let data: Vec<String> = crate::stats::sequence(kind, n, seed)
-            .iter()
-            .map(|v| fmt_num(*v))
-            .collect();
-        let data = book.column(target).unwrap().data.replaced_texts(data)?;
+        let data = book
+            .column(target)
+            .unwrap()
+            .data
+            .replaced_numbers(crate::stats::sequence(kind, n, seed))?;
         book.freeze_error_sources();
         book.columns.iter_mut().find(|c| c.key == target).unwrap().data = data.into();
         Ok(())
@@ -370,25 +377,20 @@ impl Project {
                 (values, cb.display_name().to_owned(), cb.units.clone(), note)
             }
         };
-        let mut data: Vec<String> = av
-            .iter()
-            .zip(&bv)
-            .enumerate()
-            .map(|(row, (x, y))| {
-                if visible_only && !book.row_visible(row) {
-                    return String::new();
-                }
-                let r = op.apply(*x, *y);
-                if r.is_finite() {
-                    fmt_num(r)
-                } else {
-                    String::new()
-                }
-            })
-            .collect();
-        while data.last().is_some_and(|s| s.is_empty()) {
-            data.pop();
-        }
+        let mut data = ColumnData::computed(
+            av.iter()
+                .zip(&bv)
+                .enumerate()
+                .map(|(row, (x, y))| {
+                    if visible_only && !book.row_visible(row) {
+                        f64::NAN
+                    } else {
+                        op.apply(*x, *y)
+                    }
+                })
+                .collect(),
+        );
+        data.trim_empty();
         if data.is_empty() {
             return Err("运算结果没有有效数值".into());
         }

@@ -111,13 +111,13 @@ impl Project {
             let mut cx = Column::new("", Role::X);
             cx.long_name = format!("{name} 全局拟合 X");
             cx.units = x_units;
-            cx.data = x.iter().map(|x| fmt_num(*x)).collect();
+            cx.data = ColumnData::computed(x.to_vec()).into();
             let mut cy = Column::new("", Role::Y);
             cy.long_name = format!("{name} 全局拟合");
             cy.units = units;
             cy.derived_from = Some(item.y.clone());
             cy.comment = "全局拟合一次性结果，源数据修改后请重新运行".into();
-            cy.data = local.sample(&x).into_iter().map(fmt_num).collect();
+            cy.data = ColumnData::computed(local.sample(&x)).into();
             graph = self
                 .write_result(
                     item,

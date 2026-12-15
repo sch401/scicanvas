@@ -20,10 +20,7 @@ impl Project {
             col.units = units.clone();
             col.independent_rows = true;
             col.comment = "多峰拟合分量（不含基线），与总曲线共用重算".into();
-            col.data = grid
-                .iter()
-                .map(|x| fmt_num(peak.component(*x, &fit.params, i)))
-                .collect();
+            col.data = ColumnData::computed(grid.iter().map(|x| peak.component(*x, &fit.params, i)).collect()).into();
             let key = self.insert_result_column(item.book_id, &item.y, col).unwrap();
             self.attach_result(gid, index, item, &key, Some(x))?;
             keys.push(key);

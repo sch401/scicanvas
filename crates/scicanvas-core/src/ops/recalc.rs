@@ -64,6 +64,8 @@ pub enum OpKind {
     },
     PolyFitY {
         order: usize,
+        #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+        bands: Vec<FitBands>,
     },
 }
 
@@ -319,35 +321,13 @@ impl NonlinearRecipe {
         let fit = self.fit(op, book)?;
         let grid = interpolate::grid(fit.x_min, fit.x_max, FIT_POINTS);
         let values = fit.sample(&grid);
-        let data = |values: &[f64]| -> crate::ColumnData { values.iter().map(|v| fmt_num(*v)).collect() };
-        let mut result = vec![(self.output_x.clone(), data(&grid))];
-        // 首次添加带使用已写入 X 列的显示精度，重算沿用同一精度。
-        let rounded: Vec<f64> = grid.iter().map(|x| fmt_num(*x).parse().unwrap_or(f64::NAN)).collect();
+        let mut result = vec![];
         for bands in &self.bands {
-            let rows: Vec<_> = rounded
-                .iter()
-                .zip(&values)
-                .map(|(&x, &y)| {
-                    let (c, p) = fit.band(x, bands.level);
-                    if y.is_finite() {
-                        (fit.eval(x), c, p)
-                    } else {
-                        (f64::NAN, f64::NAN, f64::NAN)
-                    }
-                })
-                .collect();
-            for (i, key) in bands.columns.iter().enumerate() {
-                let v: Vec<f64> = rows
-                    .iter()
-                    .map(|&(y, c, p)| match i {
-                        0 => y - c,
-                        1 => y + c,
-                        2 => y - p,
-                        _ => y + p,
-                    })
-                    .collect();
-                result.push((key.clone(), data(&v)));
-            }
+            let data = fit::band_data(&grid, &values, |x| {
+                let (c, p) = fit.band(x, bands.level);
+                (fit.eval(x), c, p)
+            });
+            result.extend(bands.columns.iter().cloned().zip(data));
         }
         if let Some(key) = &self.residual {
             let item = Item {
@@ -362,16 +342,17 @@ impl NonlinearRecipe {
             for ((x, y), row) in xs.iter().zip(&ys).zip(indices) {
                 residual[row] = y - fit.eval(*x);
             }
-            result.push((key.clone(), data(&residual)));
+            result.push((key.clone(), ColumnData::computed(residual)));
         }
         if let crate::nlfit::FitFunction::PeakSum(peak) = &fit.model {
             for (i, key) in self.components.iter().enumerate() {
                 let values: Vec<_> = grid.iter().map(|x| peak.component(*x, &fit.params, i)).collect();
-                result.push((key.clone(), data(&values)));
+                result.push((key.clone(), ColumnData::computed(values)));
             }
         }
+        result.insert(0, (self.output_x.clone(), ColumnData::computed(grid)));
         // Y 的键由拥有此记录的列提供。
-        result.push((String::new(), data(&values)));
+        result.push((String::new(), ColumnData::computed(values)));
         Ok((result, fit))
     }
 
@@ -415,13 +396,23 @@ const FIT_POINTS: usize = 200;
 impl OpKind {
     /// 对一组有效点计算结果（与首次分析用同一实现）。
     pub fn compute(&self, xs: &[f64], ys: &[f64]) -> Vec<f64> {
+        self.checked_values(xs, ys, true)
+            .unwrap_or_else(|_| vec![f64::NAN; ys.len()])
+    }
+
+    pub(super) fn checked_values(&self, xs: &[f64], ys: &[f64], explicit_x: bool) -> Result<Vec<f64>, String> {
         let kind = match self {
-            Self::Nonlinear(_) => return Vec::new(), // 多列结果由事务一起写入。
+            Self::Nonlinear(_) => return Ok(Vec::new()), // 多列结果由事务一起写入。
             kind => kind.clone(),
         };
-        match kind {
+        Ok(match kind {
             OpKind::Nonlinear(_) => unreachable!(),
-            OpKind::Smooth { method, window } => analysis::smooth(xs, ys, method, window),
+            OpKind::Smooth { method, window } => {
+                if explicit_x && method == SmoothMethod::FftFilter {
+                    crate::fft::sample_interval(xs)?;
+                }
+                analysis::smooth(xs, ys, method, window)
+            }
             OpKind::Normalize { method } => analysis::normalize(ys, method),
             OpKind::Derivative => analysis::derivative(xs, ys),
             OpKind::SgDerivative { window, order, deriv } => analysis::sg_derivative(xs, ys, window, order, deriv),
@@ -435,17 +426,20 @@ impl OpKind {
                 ys.iter().zip(&b).map(|(y, b)| y - b).collect()
             }
             OpKind::FftFilter { kind } => {
-                let dt = crate::fft::sample_interval(xs).unwrap_or(1.0);
-                crate::fft::filter(ys, dt, kind).unwrap_or_else(|_| vec![f64::NAN; ys.len()])
+                let dt = if explicit_x {
+                    crate::fft::sample_interval(xs)?
+                } else {
+                    1.
+                };
+                crate::fft::filter(ys, dt, kind)?
             }
             OpKind::PolyResidual { order } => match analysis::polyfit(xs, ys, order) {
                 Some(fit) => xs.iter().zip(ys).map(|(x, y)| y - fit.eval(*x)).collect(),
                 None => vec![f64::NAN; ys.len()],
             },
-            OpKind::PolyFitX { order } | OpKind::PolyFitY { order } => match analysis::polyfit(xs, ys, order) {
-                Some(fit) => (0..FIT_POINTS)
-                    .map(|i| {
-                        let x = fit.x_min + (fit.x_max - fit.x_min) * i as f64 / (FIT_POINTS - 1) as f64;
+            OpKind::PolyFitX { order } | OpKind::PolyFitY { order, .. } => match analysis::polyfit(xs, ys, order) {
+                Some(fit) => poly_grid(&fit)
+                    .map(|x| {
                         if matches!(self, OpKind::PolyFitX { .. }) {
                             x
                         } else {
@@ -455,7 +449,7 @@ impl OpKind {
                     .collect(),
                 None => vec![],
             },
-        }
+        })
     }
 
     /// 结果是独立的网格（拟合曲线），不与原数据逐行对齐。
@@ -479,12 +473,31 @@ pub struct Operation {
 }
 
 impl Operation {
-    /// 在工作簿当前数据上重算，结果与原数据逐行对齐（无效点留空）。来源列已删除时返回 None。
-    fn data(&self, book: &Book) -> Option<crate::ColumnData> {
-        book.column(&self.y)?;
-        if let Some(x) = &self.x {
-            book.column(x)?;
+    /// 参与排序的输入也包括误差列和用于筛选的公式列。
+    fn dependencies(&self, book: &Book) -> Vec<String> {
+        let mut inputs: Vec<_> = std::iter::once(self.y.clone()).chain(self.x.clone()).collect();
+        if matches!(&self.kind, OpKind::Nonlinear(r) if r.weight == FitWeight::YError) {
+            if let Some(sigma) = resolve::y_error_column(book, &self.y) {
+                inputs.push(sigma.key.clone());
+            }
         }
+        if self.visible_only {
+            if let Some(filter) = &book.filter {
+                inputs.extend(filter.rules.keys().cloned());
+            }
+        }
+        inputs
+    }
+
+    pub(crate) fn output_keys(&self) -> Vec<&String> {
+        match &self.kind {
+            OpKind::Nonlinear(recipe) => recipe.output_keys().collect(),
+            OpKind::PolyFitY { bands, .. } => bands.iter().flat_map(|b| &b.columns).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn update(&self, book: &mut Book, key: &str) -> Result<(), String> {
         let item = Item {
             book_id: book.id,
             y: self.y.clone(),
@@ -493,29 +506,62 @@ impl Operation {
             visible_only: self.visible_only,
         };
         let (xs, ys, idx) = get_xy(book, &item);
-        let vals = if xs.len() < 3 {
-            vec![]
-        } else {
-            self.kind.compute(&xs, &ys)
-        };
-        if self.kind.is_grid() {
-            return Some(
-                vals.iter()
-                    .map(|v| if v.is_finite() { fmt_num(*v) } else { String::new() })
-                    .collect(),
-            );
-        }
-        let mut data = vec![String::new(); book.nrows()];
-        for (k, &row) in idx.iter().enumerate() {
-            if vals.get(k).is_some_and(|v| v.is_finite()) {
-                data[row] = fmt_num(vals[k]);
+        if let OpKind::PolyFitY { order, bands } = &self.kind {
+            let Some(fit) = analysis::polyfit(&xs, &ys, *order) else {
+                for k in bands.iter().flat_map(|b| &b.columns) {
+                    set_result(book, k, ColumnData::default());
+                }
+                let target = set_result(book, key, ColumnData::default());
+                if target.comment.starts_with("y = ") {
+                    target.comment = "y = （有效数据不足）".into();
+                }
+                return Ok(());
+            };
+            let grid = poly_grid(&fit).collect::<Vec<_>>();
+            let values = grid.iter().map(|&x| fit.eval(x)).collect::<Vec<_>>();
+            for band in bands {
+                let data = fit::band_data(&grid, &values, |x| {
+                    let (c, p) = fit.band(x, band.level);
+                    (fit.eval(x), c, p)
+                });
+                for (k, values) in band.columns.iter().zip(data) {
+                    set_result(book, k, values);
+                }
             }
+            let target = set_result(book, key, ColumnData::computed(values));
+            if target.comment.starts_with("y = ") {
+                target.comment = fit.equation();
+            }
+            return Ok(());
         }
-        while data.last().is_some_and(|s| s.is_empty()) {
-            data.pop();
-        }
-        Some(data.into())
+        let values = if xs.len() < 3 {
+            Vec::new()
+        } else {
+            self.kind.checked_values(&xs, &ys, self.x.is_some()).inspect_err(|_| {
+                set_result(book, key, ColumnData::default());
+            })?
+        };
+        let data = if self.kind.is_grid() {
+            ColumnData::computed(values)
+        } else {
+            aligned_values(&idx, values)
+        };
+        set_result(book, key, data);
+        Ok(())
     }
+}
+
+fn set_result<'a>(book: &'a mut Book, key: &str, data: ColumnData) -> &'a mut Column {
+    let target = book.columns.iter_mut().find(|c| c.key == key).unwrap();
+    if target.data != data {
+        target.data = data.into();
+    }
+    target
+}
+
+/// 同一组 X 网格用于初次拟合、曲线重算和区间重算。
+pub(super) fn poly_grid(fit: &PolyFit) -> impl Iterator<Item = f64> + '_ {
+    (0..FIT_POINTS).map(|i| fit.x_min + (fit.x_max - fit.x_min) * i as f64 / (FIT_POINTS - 1) as f64)
 }
 
 /// 按公式计算目标列的新数据（保持目标列类型）；结果不是有限数的单元格留空，末尾空行去掉。
@@ -533,25 +579,23 @@ fn formula_data(book: &Book, target: &str, expr: &crate::formula::Expr) -> Resul
         cols.values().map(Vec::len).max().unwrap_or(0)
     };
     if rows == 0 {
+        if !cols.is_empty() {
+            return book
+                .column(target)
+                .ok_or("找不到目标列")?
+                .data
+                .replaced_numbers(Vec::new());
+        }
         return Err("没有可计算的行：公式不引用列时按工作簿已有的行数计算".into());
     }
     let value = |k: &str, i: usize| cols.get(k).and_then(|v| v.get(i)).copied().unwrap_or(f64::NAN);
     // 列统计、按行序列先对整列算好
     let expr = expr.prepare(rows, &value);
-    let mut data: Vec<String> = (0..rows)
-        .map(|i| {
-            let v = expr.eval(i, &value);
-            if v.is_finite() {
-                fmt_num(v)
-            } else {
-                String::new()
-            }
-        })
-        .collect();
-    while data.last().is_some_and(|s| s.is_empty()) {
+    let mut data: Vec<f64> = (0..rows).map(|i| expr.eval(i, &value)).collect();
+    while data.last().is_some_and(|v| !v.is_finite()) {
         data.pop();
     }
-    book.column(target).ok_or("找不到目标列")?.data.replaced_texts(data)
+    book.column(target).ok_or("找不到目标列")?.data.replaced_numbers(data)
 }
 
 /// 需要重算的列（公式列、自动或 `manual` 时手动的分析结果列）按依赖排序（来源先算）；有循环依赖时报错。
@@ -572,30 +616,23 @@ fn computed_order(
             }
             let op = c.op.as_ref()?;
             let due = op.mode == RecalcMode::Auto || (manual && op.mode == RecalcMode::Manual);
-            due.then(|| {
-                (
-                    c.key.clone(),
-                    std::iter::once(op.y.clone()).chain(op.x.clone()).collect(),
-                )
-            })
+            due.then(|| (c.key.clone(), op.dependencies(book)))
         })
         .collect();
     for col in &book.columns {
-        if let Some(Operation {
-            kind: OpKind::Nonlinear(recipe),
-            ..
-        }) = &col.op
-        {
-            if col.formula.is_some() {
-                return Err(format!("拟合结果列 {} 同时有其他计算定义", col.key));
+        let Some(op) = &col.op else { continue };
+        if !matches!(op.kind, OpKind::Nonlinear(_) | OpKind::PolyFitY { .. }) {
+            continue;
+        }
+        if col.formula.is_some() {
+            return Err(format!("拟合结果列 {} 同时有其他计算定义", col.key));
+        }
+        for key in op.output_keys() {
+            if deps.contains_key(key) {
+                return Err(format!("拟合输出列 {key} 同时有其他计算定义"));
             }
-            for key in recipe.output_keys() {
-                if deps.contains_key(key) {
-                    return Err(format!("非线性输出列 {key} 同时有其他计算定义"));
-                }
-                if deps.contains_key(&col.key) {
-                    deps.insert(key.clone(), vec![col.key.clone()]);
-                }
+            if deps.contains_key(&col.key) {
+                deps.insert(key.clone(), vec![col.key.clone()]);
             }
         }
     }
@@ -664,7 +701,7 @@ impl Project {
     ) -> Result<usize, String> {
         if keep {
             let book = self.book(book_id).ok_or("找不到工作簿")?;
-            if let Some(owner) = book.nonlinear_output_owner(target) {
+            if let Some(owner) = book.fit_output_owner(target) {
                 return Err(format!(
                     "工作簿 {} 列 {target} 属于拟合结果 {owner}，请先解除拟合再保存公式",
                     book.name
@@ -782,11 +819,8 @@ impl Project {
                         }
                         continue;
                     }
-                    if let Some(data) = op.data(book) {
-                        let col = self.books[b].columns.iter_mut().find(|c| c.key == key).unwrap();
-                        if col.data != data {
-                            col.data = data.into();
-                        }
+                    if let Err(e) = op.clone().update(&mut self.books[b], &key) {
+                        problems.push(format!("{} 列 {key}：{e}", self.books[b].name));
                     }
                     continue;
                 }

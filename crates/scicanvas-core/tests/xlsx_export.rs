@@ -32,7 +32,7 @@ fn export_xlsx_preserves_typed_cells_headers_dates_and_sheet_names() {
     assert_eq!(sheets[0].rows[1][0], "kg");
     assert_eq!(sheets[0].rows[2][0], "measured");
     assert_eq!(sheets[0].rows[3][0], "1.25");
-    assert_eq!(sheets[0].rows[3][1], "2026-11-01 09:30:15");
+    assert_eq!(sheets[0].rows[3][1], "2026-11-01 09:30:15.123");
     assert_eq!(sheets[0].rows[3][2], "=not a formula");
     assert_eq!(sheets[0].rows[4][0], "");
     assert_eq!(sheets[0].rows[4][2], "<xml&>");
@@ -148,4 +148,21 @@ fn export_reports_workbook_and_cell_for_long_text() {
     book.columns[0].comment = "x".repeat(32_768);
     let error = xlsx_export::write_project(&project, true).unwrap_err();
     assert!(error.contains("Test book") && error.contains("A3"), "{error}");
+}
+#[test]
+fn headerless_excel_preserves_first_sample_and_milliseconds() {
+    let mut p = Project::default();
+    p.new_book();
+    let b = &mut p.books[0];
+    b.columns[0].data = ColumnData::Text(vec!["2026-01-01 10:00:00.100".into(), "2026-01-01 10:00:00.400".into()])
+        .converted(scicanvas_core::DataKind::DateTime)
+        .unwrap()
+        .into();
+    b.columns[1].data = vec![String::from("1"), String::from("2")].into();
+    let bytes = xlsx_export::write_project(&p, false).unwrap();
+    let rows = xlsx::read(&bytes).unwrap().remove(0).rows;
+    let back = scicanvas_core::csv::book_from_table(1, "test", rows);
+    assert_eq!(back.nrows(), 2);
+    assert_eq!(back.columns[0].values(), p.books[0].columns[0].values());
+    assert_eq!(back.columns[1].values(), vec![1., 2.]);
 }

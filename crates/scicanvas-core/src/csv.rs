@@ -31,15 +31,53 @@ enum Delim {
 /// 把文本切成表格。自动识别分隔符：制表符 > 逗号 > 分号 > 空白。
 /// 支持双引号包裹的字段（字段里可以有分隔符，"" 表示一个引号）。
 pub fn parse_table(text: &str) -> Vec<Vec<String>> {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let lines = table_lines(&text);
+    let lines = table_lines(text);
     let delim = detect_delim(&lines);
     lines.iter().map(|l| split_line(l, delim)).collect()
 }
 
-/// 按行切分，去掉末尾的空行。
+/// 只返回引号外的字符。引号只在字段开始处生效，连续两个双引号保留为字段内容。
+fn outside_quotes(text: &str) -> impl Iterator<Item = (usize, u8)> + '_ {
+    let mut quoted = false;
+    let mut field_start = true;
+    text.bytes().enumerate().filter(move |&(_, b)| {
+        if b == b'"' && (quoted || field_start) {
+            quoted = !quoted;
+            field_start = true;
+            return false;
+        }
+        if quoted {
+            return false;
+        }
+        field_start = matches!(b, b',' | b'\t' | b';' | b'\n' | b'\r') || (field_start && b == b' ');
+        true
+    })
+}
+
+fn records(text: &str) -> impl Iterator<Item = &str> {
+    let mut breaks = outside_quotes(text)
+        .filter(|&(_, b)| matches!(b, b'\r' | b'\n'))
+        .peekable();
+    let mut start = 0;
+    std::iter::from_fn(move || {
+        if start >= text.len() {
+            return None;
+        }
+        let begin = start;
+        let Some((end, ch)) = breaks.next() else {
+            start = text.len();
+            return Some(&text[begin..]);
+        };
+        start = end + 1;
+        if ch == b'\r' && breaks.next_if_eq(&(start, b'\n')).is_some() {
+            start += 1;
+        }
+        Some(&text[begin..end])
+    })
+}
+
 fn table_lines(text: &str) -> Vec<&str> {
-    let mut lines: Vec<&str> = text.split('\n').collect();
+    let mut lines: Vec<_> = records(text).collect();
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
         lines.pop();
     }
@@ -47,32 +85,32 @@ fn table_lines(text: &str) -> Vec<&str> {
 }
 
 fn detect_delim(lines: &[&str]) -> Delim {
-    if lines.iter().any(|l| l.contains('\t')) {
-        Delim::Char('\t')
-    } else if lines.iter().any(|l| l.contains(',')) {
+    let mut delim = Delim::Whitespace;
+    for line in lines {
+        for (_, b) in outside_quotes(line) {
+            match b {
+                b'\t' => return Delim::Char('\t'),
+                b',' => delim = Delim::Char(','),
+                b';' if delim == Delim::Whitespace => delim = Delim::Char(';'),
+                _ => {}
+            }
+        }
+    }
+    if delim == Delim::Whitespace && lines.iter().any(|l| l.trim_start().starts_with('"')) {
         Delim::Char(',')
-    } else if lines.iter().any(|l| l.contains(';')) {
-        Delim::Char(';')
     } else {
-        Delim::Whitespace
+        delim
     }
 }
 
 /// 由文本直接建工作簿（结果与 `book_from_table(parse_table(text))` 相同）：逐行解析后直接写入
 /// 类型化列，不生成整张字符串表，百万行导入时峰值内存小得多。
 pub fn book_from_text(id: u64, name: &str, text: &str) -> Book {
-    let normalized;
-    let text = if text.contains('\r') {
-        normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-        normalized.as_str()
-    } else {
-        text
-    };
     let lines = table_lines(text);
     let delim = detect_delim(&lines);
     let mut book = Book::new(id, name);
     let first = lines.first().map(|l| split_line(l, delim));
-    let header = first.filter(|row| lines.len() > 1 && row.iter().any(|s| !s.trim().is_empty() && !looks_numeric(s)));
+    let header = first.filter(|row| lines.len() > 1 && header_row(row));
     let add_column = |book: &mut Book, j: usize, rows_so_far: usize| {
         let key = book.push_column(if j == 0 { Role::X } else { Role::Y });
         let col = book.columns.iter_mut().find(|c| c.key == key).unwrap();
@@ -111,6 +149,7 @@ fn split_line(line: &str, delim: Delim) -> Vec<String> {
             let mut out = Vec::new();
             let mut cur = String::new();
             let mut in_quotes = false;
+            let mut quoted = false;
             let mut chars = line.chars().peekable();
             while let Some(ch) = chars.next() {
                 if in_quotes {
@@ -127,14 +166,20 @@ fn split_line(line: &str, delim: Delim) -> Vec<String> {
                 } else if ch == '"' && cur.trim().is_empty() {
                     cur.clear();
                     in_quotes = true;
+                    quoted = true;
                 } else if ch == d {
-                    out.push(cur.trim().to_string());
+                    out.push(if quoted {
+                        std::mem::take(&mut cur)
+                    } else {
+                        cur.trim().to_string()
+                    });
+                    quoted = false;
                     cur.clear();
-                } else {
+                } else if !quoted || !ch.is_whitespace() {
                     cur.push(ch);
                 }
             }
-            out.push(cur.trim().to_string());
+            out.push(if quoted { cur } else { cur.trim().to_string() });
             out
         }
     }
@@ -158,9 +203,16 @@ pub fn split_name_units(header: &str) -> (String, String) {
     (h.to_string(), String::new())
 }
 
-/// 第一行里有非数值文字时把它当作表头。
+/// 首行已有数值或日期样本时保留整行，包括样本编号或分组名称。
+fn header_row(row: &[String]) -> bool {
+    row.iter().any(|s| !s.trim().is_empty())
+        && row
+            .iter()
+            .all(|s| !looks_numeric(s) && crate::data::timestamp(s).is_none())
+}
+
 fn has_header(rows: &[Vec<String>]) -> bool {
-    rows.len() > 1 && rows[0].iter().any(|s| !s.trim().is_empty() && !looks_numeric(s))
+    rows.len() > 1 && header_row(&rows[0])
 }
 
 /// 由表格创建工作簿：第一列为 X，其余为 Y；有表头时填入长名称和单位。
@@ -257,15 +309,15 @@ pub fn decode_import(bytes: &[u8], options: &ImportOptions) -> Result<String, St
 
 /// Preview at most `limit` rows, including selected header rows.
 pub fn preview_import(text: &str, options: &ImportOptions, limit: usize) -> Vec<Vec<String>> {
-    let lines: Vec<_> = text.lines().skip(options.skip_rows).take(limit).collect();
+    let lines: Vec<_> = records(text).skip(options.skip_rows).take(limit.max(50)).collect();
     let delim = import_delimiter(&lines, options.delimiter);
-    lines.iter().map(|line| split_line(line, delim)).collect()
+    lines.iter().take(limit).map(|line| split_line(line, delim)).collect()
 }
 
 /// Match automatic header detection from the existing text importer.
 pub fn guess_import_header(text: &str, options: &ImportOptions) -> usize {
     let rows = preview_import(text, options, 2);
-    usize::from(rows.len() > 1 && rows[0].iter().any(|s| !s.trim().is_empty() && !looks_numeric(s)))
+    usize::from(has_header(&rows))
 }
 
 fn import_delimiter(lines: &[&str], delimiter: u8) -> Delim {
@@ -280,8 +332,7 @@ fn import_delimiter(lines: &[&str], delimiter: u8) -> Delim {
 
 /// Build a book directly from lines so large imports do not allocate a full row table.
 pub fn book_from_import(id: u64, name: &str, text: &str, options: &ImportOptions) -> Result<Book, String> {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    let lines = table_lines(&normalized);
+    let lines = table_lines(text);
     let lines = lines.get(options.skip_rows..).unwrap_or_default();
     let delim = import_delimiter(&lines[..lines.len().min(50)], options.delimiter);
     let headers: Vec<_> = lines
@@ -353,8 +404,7 @@ pub fn is_block_paste(text: &str) -> bool {
 
 // Excel 剪贴板按制表符分列；单列中的逗号和空格是内容，不能套用文件导入的分隔符推断。
 fn paste_table(text: &str) -> Vec<Vec<String>> {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    table_lines(&text)
+    table_lines(text)
         .iter()
         .map(|line| split_line(line, Delim::Char('\t')))
         .collect()
@@ -508,6 +558,33 @@ mod tests {
         assert_eq!(parse_table("a,b\r\n1,2"), vec![vec!["a", "b"], vec!["1", "2"]]);
         assert_eq!(parse_table("1  2\n3 4"), vec![vec!["1", "2"], vec!["3", "4"]]);
         assert_eq!(parse_table("1;2"), vec![vec!["1", "2"]]);
+    }
+
+    #[test]
+    fn multiline_csv_uses_logical_records_for_preview_import_and_reimport() {
+        let text = "x,y\r\n1,\"first\nsecond, \"\"quoted\"\"\tvalue\"\r\n2,b\r\n";
+        let options = ImportOptions::default();
+        let windows = "x,y\r\n1,\" first\r\nsecond \"\r\n2,b\r\n";
+        assert_eq!(preview_import(windows, &options, 3)[1][1], " first\r\nsecond ");
+        assert_eq!(
+            book_from_import(1, "T", windows, &options).unwrap().columns[1]
+                .data
+                .text_at(0),
+            " first\r\nsecond "
+        );
+        let rows = preview_import(text, &options, 3);
+        assert_eq!(rows[1], ["1", "first\nsecond, \"quoted\"\tvalue"]);
+        assert_eq!(rows[2], ["2", "b"]);
+        let book = book_from_import(1, "T", text, &options).unwrap();
+        assert_eq!(book.nrows(), 2);
+        assert_eq!(book, book_from_text(1, "T", text));
+        #[cfg(feature = "serde")]
+        {
+            let csv = decode(crate::project_file::book_csv(&book).as_bytes());
+            assert_eq!(book, book_from_import(1, "T", &csv, &options).unwrap());
+        }
+        assert_eq!(guess_import_header("2026-01-01,1\n2026-01-02,2", &options), 0);
+        assert_eq!(book_from_table(1, "T", parse_table("a,1\nb,2")).nrows(), 2);
     }
 
     #[test]

@@ -29,11 +29,11 @@ impl Project {
         let units = book.column(&keys[0]).unwrap().units.clone();
         let names = format!("{}–{}", name_of(book, &keys[0]), name_of(book, keys.last().unwrap()));
         let rows = cols.iter().map(Vec::len).max().unwrap_or(0);
-        let mut out: [Vec<String>; 4] = Default::default();
+        let mut out: [Vec<f64>; 4] = Default::default();
         for r in 0..rows {
             if visible_only && !book.row_visible(r) {
                 for column in &mut out {
-                    column.push(String::new());
+                    column.push(f64::NAN);
                 }
                 continue;
             }
@@ -49,11 +49,10 @@ impl Project {
             } else {
                 f64::NAN
             };
-            let cell = |x: f64| if x.is_finite() { fmt_num(x) } else { String::new() };
-            out[0].push(cell(mean));
-            out[1].push(cell(sd));
-            out[2].push(cell(sd / (n as f64).sqrt()));
-            out[3].push(n.to_string());
+            out[0].push(mean);
+            out[1].push(sd);
+            out[2].push(sd / (n as f64).sqrt());
+            out[3].push(n as f64);
         }
         let defs = [
             ("均值", Role::Y, units.clone()),
@@ -63,14 +62,14 @@ impl Project {
         ];
         let mut columns = vec![];
         for ((label, role, units), mut data) in defs.into_iter().zip(out) {
-            while data.last().is_some_and(|s| s.is_empty()) {
+            while data.last().is_some_and(|v| !v.is_finite()) {
                 data.pop();
             }
             let mut c = Column::new("", role);
             c.long_name = format!("行{label}");
             c.units = units;
             c.comment = format!("{names} 共 {} 列逐行统计", keys.len());
-            c.data = data.into();
+            c.data = ColumnData::computed(data).into();
             columns.push(c);
         }
         let item = Item {
@@ -126,7 +125,7 @@ impl Project {
             let c = nb.columns.iter_mut().find(|c| c.key == k).unwrap();
             c.long_name = label.into();
             c.comment = note.clone();
-            c.data = stats.iter().map(|(_, d)| fmt_num(get(d))).collect();
+            c.data = ColumnData::computed(stats.iter().map(|(_, d)| get(d)).collect()).into();
         }
         self.books.push(nb);
         self.move_project_item(id, self.folder_of(book_id))?;
@@ -208,7 +207,7 @@ impl Project {
                 c.long_name = long_name.into();
                 c.units = units.into();
                 c.comment = note.clone();
-                c.data = values.into_iter().map(fmt_num).collect();
+                c.data = ColumnData::computed(values).into();
             }
             self.books.push(nb);
             self.move_project_item(id, folder)?;

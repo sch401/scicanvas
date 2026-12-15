@@ -69,7 +69,7 @@ fn number(text: &str) -> Option<f64> {
 ///
 /// 不接受其他纯整数（避免把数值或 20261018 误当作毫秒时间戳），
 /// 也不接受 `18/10/2026` 这类年份不在前、日月顺序不确定的写法。
-fn timestamp(text: &str) -> Option<i64> {
+pub(crate) fn timestamp(text: &str) -> Option<i64> {
     let text = text.trim();
     if let Ok(date) = chrono::DateTime::parse_from_rfc3339(text) {
         return Some(date.timestamp_millis());
@@ -135,6 +135,34 @@ impl Default for ColumnData {
 }
 
 impl ColumnData {
+    /// 计算结果直接写入数值列，显示精度和工作表原始值相互独立。
+    pub(crate) fn computed(mut values: Vec<f64>) -> Self {
+        let mut missing = vec![0; values.len().div_ceil(64)];
+        for (row, v) in values.iter_mut().enumerate() {
+            if !v.is_finite() {
+                mark(&mut missing, row, true);
+                *v = 0.0;
+            }
+        }
+        Self::Num {
+            values,
+            missing,
+            lexemes: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn replaced_numbers(&self, values: Vec<f64>) -> Result<Self, String> {
+        if matches!(self, Self::Num { .. }) {
+            return Ok(Self::computed(values));
+        }
+        self.replaced_texts(
+            values
+                .into_iter()
+                .map(|v| if v.is_finite() { v.to_string() } else { String::new() })
+                .collect(),
+        )
+    }
+
     /// 日期列第 `row` 行按“墙上时间”重新解释：原文不带时区时，按 UTC 偏移 `offset_minutes` 换算成 UTC；
     /// 带时区（ISO 8601 的 Z 或 ±hh:mm）的原文保持原时刻。原文不变。
     pub fn reinterpret_local(&mut self, row: usize, offset_minutes: i32) {

@@ -90,18 +90,20 @@ pub fn get_xy(book: &Book, item: &Item) -> (Vec<f64>, Vec<f64>, Vec<usize>) {
     (xs, ys, idx)
 }
 
-/// Y 列关联的 Y 误差列在给定行上的值（加权拟合用），空单元为 NaN；没有关联的误差列时报错。
-pub(crate) fn y_errors(book: &Book, y: &str, rows: &[usize]) -> Result<Vec<f64>, String> {
-    let column = book
-        .columns
+pub(super) fn y_error_column<'a>(book: &'a Book, y: &str) -> Option<&'a Column> {
+    book.columns
         .iter()
         .enumerate()
         .find(|(i, c)| c.role == Role::YError && book.error_source(*i) == Some(y))
         .map(|(_, c)| c)
-        .ok_or_else(|| {
-            let name = book.column(y).map_or(y, |c| c.display_name());
-            format!("{name} 没有关联的 Y 误差列，无法按误差加权")
-        })?;
+}
+
+/// Y 列关联的 Y 误差列在给定行上的值（加权拟合用），空单元为 NaN；没有关联的误差列时报错。
+pub(crate) fn y_errors(book: &Book, y: &str, rows: &[usize]) -> Result<Vec<f64>, String> {
+    let column = y_error_column(book, y).ok_or_else(|| {
+        let name = book.column(y).map_or(y, |c| c.display_name());
+        format!("{name} 没有关联的 Y 误差列，无法按误差加权")
+    })?;
     let values = column.values();
     Ok(rows
         .iter()
