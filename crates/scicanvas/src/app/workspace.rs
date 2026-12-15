@@ -473,12 +473,32 @@ impl SciApp {
                 return output.response;
             }
         }
-        let response = ui.add(
-            egui::Button::new(text)
-                .frame(false)
-                .selected(self.explorer_selection.contains(&id) || self.explorer_target == Some(id))
-                .sense(egui::Sense::click_and_drag()),
+        let selected = self.explorer_selection.contains(&id) || self.explorer_target == Some(id);
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(16.), 28.),
+            egui::Sense::click_and_drag(),
         );
+        let p = ui.painter();
+        if selected || response.hovered() {
+            p.rect_filled(rect, 5., if selected { self.pal.sel_bg } else { self.pal.hover });
+        }
+        let label = if selected {
+            text.color(self.pal.accent).strong()
+        } else {
+            text
+        };
+        let galley = egui::WidgetText::from(label).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            (rect.width() - 16.).max(1.),
+            egui::TextStyle::Body,
+        );
+        p.galley(
+            rect.left_center() + egui::vec2(7., -galley.size().y / 2.),
+            galley,
+            self.pal.ink,
+        );
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         response.dnd_set_drag_payload(ProjectDrag(id));
         if response.drag_started() {
             self.finish_explorer_rename(false);
@@ -649,18 +669,21 @@ impl SciApp {
         if let Some(pos) = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()) {
             self.explorer_focus = ui.max_rect().contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id());
         }
-        ui.add_space(4.0);
+        ui.add_space(2.0);
         // 标题一行；“新建”和“排序”两个小菜单放在下一行，窄侧栏里也不会挤压标题
         let dark = self.pal.dark;
         let mut command = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("项目管理器").strong());
+            let (mark, _) = ui.allocate_exact_size(egui::vec2(3., 15.), egui::Sense::hover());
+            ui.painter().rect_filled(mark, 1.5, self.pal.ctx);
+            ui.label(RichText::new("项目管理器").size(theme::size::HEADING).strong());
             if self.explorer_selection.len() > 1 {
                 ui.weak(format!("已选 {} 项", self.explorer_selection.len()));
             }
         });
         ui.horizontal(|ui| {
-            ui.menu_button(RichText::new("＋ 新建").strong(), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(10., 4.);
+            ui.menu_button(RichText::new("＋ 新建").color(self.pal.accent).strong(), |ui| {
                 ui.set_min_width(150.0);
                 for (id, icon, label) in [
                     ("book.new", "book", "工作簿"),
@@ -683,7 +706,7 @@ impl SciApp {
                     }
                 }
             });
-            ui.menu_button("排序", |ui| {
+            ui.menu_button(RichText::new("排序").color(self.pal.weak), |ui| {
                 for (sort, label) in [(ExplorerSort::Type, "按类型"), (ExplorerSort::Name, "按名称")] {
                     if ui.radio(self.explorer_sort == sort, label).clicked() {
                         self.explorer_sort = sort;
@@ -705,34 +728,65 @@ impl SciApp {
         }
         ui.separator();
         let mut visible = Vec::new();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let root = ui
-                .horizontal(|ui| {
-                    ui.add(crate::icons::icon("explorer", dark).fit_to_exact_size(egui::vec2(16.0, 16.0)));
-                    ui.add(
-                        egui::Button::new(RichText::new("项目根目录").strong())
-                            .frame(false)
-                            .selected(self.explorer_target.is_none()),
-                    )
-                })
-                .inner
-                .on_hover_text("单击回到项目根目录；把对象拖到这里可移出文件夹");
-            if root.clicked() {
-                self.finish_explorer_rename(false);
-                self.explorer_target = None;
-                self.explorer_selection.clear();
-                self.explorer_anchor = None;
-                self.project_name.clear();
-                self.explorer_click = None;
-            }
-            self.explorer_drop(ui, &root, None);
-            ui.indent("project-root", |ui| self.explorer_folder(ui, None, &mut visible));
-        });
+        let footer = ui.available_height() >= 235. && ui.available_height().is_finite();
+        let tree_height = if footer {
+            ui.available_height() - 102.
+        } else {
+            ui.available_height()
+        };
+        egui::ScrollArea::vertical()
+            .max_height(tree_height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let root = ui
+                    .horizontal(|ui| {
+                        ui.add(crate::icons::icon("explorer", dark).fit_to_exact_size(egui::vec2(16.0, 16.0)));
+                        ui.add(
+                            egui::Button::new(RichText::new("项目根目录").strong())
+                                .frame(false)
+                                .selected(self.explorer_target.is_none()),
+                        )
+                    })
+                    .inner
+                    .on_hover_text("单击回到项目根目录；把对象拖到这里可移出文件夹");
+                if root.clicked() {
+                    self.finish_explorer_rename(false);
+                    self.explorer_target = None;
+                    self.explorer_selection.clear();
+                    self.explorer_anchor = None;
+                    self.project_name.clear();
+                    self.explorer_click = None;
+                }
+                self.explorer_drop(ui, &root, None);
+                ui.indent("project-root", |ui| self.explorer_folder(ui, None, &mut visible));
+            });
         self.explorer_visible = visible;
+        if footer {
+            ui.separator();
+            for (icon, label, count) in [
+                ("book", "工作簿", self.project.books.len()),
+                ("graph", "图形", self.project.graphs.len()),
+                ("note", "笔记", self.project.notes.len()),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.add(crate::icons::icon(icon, dark).fit_to_exact_size(egui::vec2(15., 15.)));
+                    ui.label(
+                        RichText::new(format!("{label}总数"))
+                            .size(theme::size::COMPACT)
+                            .color(self.pal.weak),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(4.);
+                        ui.label(RichText::new(count.to_string()).monospace().color(self.pal.ink));
+                    });
+                });
+            }
+        }
     }
 
     pub(super) fn child_windows(&mut self, ctx: &egui::Context) {
         let ws = ctx.available_rect();
+        let previous = self.ws;
         self.ws = ws;
         let ids = self.all_ids();
 
@@ -758,6 +812,7 @@ impl SciApp {
 
         let mut min_slot = 0;
         let mut snapped = None;
+        let mut slots = [0usize; 2];
         for id in ids {
             if !self.open.get(&id).copied().unwrap_or(false) {
                 continue;
@@ -767,20 +822,20 @@ impl SciApp {
             if self.raise == Some(id) {
                 ctx.move_to_top(mdi::layer_id(win_id(id)));
             }
-            let slot = (id.saturating_sub(1) % 6) as f32;
-            let mut geom = *self.geoms.entry(id).or_insert_with(|| {
-                if is_book {
-                    Geom::new(
-                        egui::pos2(12.0 + 26.0 * slot, 10.0 + 24.0 * slot),
-                        egui::vec2(420.0, 440.0),
-                    )
-                } else {
-                    Geom::new(
-                        egui::pos2(450.0 + 26.0 * slot, 10.0 + 24.0 * slot),
-                        egui::vec2(560.0, 440.0),
-                    )
-                }
-            });
+            let lane = usize::from(!is_book);
+            let slot = slots[lane];
+            slots[lane] += 1;
+            let initial = |area: egui::Rect| initial_window(area, is_book, slot);
+            let mut geom = *self.geoms.entry(id).or_insert_with(|| initial(ws));
+            // 仅随主窗口调整尚未被用户移动或缩放的初始布局。
+            if previous.size() != ws.size()
+                && previous.is_positive()
+                && geom.state == WinState::Normal
+                && geom.restore.is_none()
+                && geom.rect == initial(previous).rect
+            {
+                geom = initial(ws);
+            }
             let this_slot = min_slot;
             if geom.state == WinState::Min {
                 min_slot += 1;
@@ -845,4 +900,23 @@ impl SciApp {
         }
         self.snap_assist_ui(ctx, ws);
     }
+}
+
+/// 左侧为工作簿，右侧为图形和笔记。同类的新窗口错开，保留独立拖动和贴靠。
+fn initial_window(ws: egui::Rect, book: bool, index: usize) -> Geom {
+    let gap = if ws.width() >= 810. { 14. } else { 8. };
+    let usable = (ws.width() - 3. * gap).max(440.);
+    let left = (usable * 0.39).round().clamp(220., 520.);
+    let offset = (index % 6) as f32 * 23.;
+    let x = if book {
+        gap
+    } else {
+        (2. * gap + left).min((ws.width() - 220.).max(gap))
+    };
+    let width = if book { left } else { (usable - left).max(220.) };
+    let height = (ws.height() - 2. * gap).clamp(155., 940.);
+    Geom::new(
+        egui::pos2(x + offset, gap + offset),
+        egui::vec2((width - offset).max(220.), (height - offset).max(140.)),
+    )
 }

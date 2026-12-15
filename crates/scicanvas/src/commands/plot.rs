@@ -55,7 +55,7 @@ pub(super) fn builder(commands: &mut Vec<Command>) {
         c(
             "plot.builder",
             "作图面板与图库…",
-            "props",
+            "plot-gallery",
             "",
             "绘图",
             "gallery builder 拖放 图库",

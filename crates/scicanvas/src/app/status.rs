@@ -56,7 +56,7 @@ impl StatusKind {
     fn color(self, pal: &Palette) -> egui::Color32 {
         match self {
             Self::Info => pal.ink,
-            Self::Success => pal.accent,
+            Self::Success => pal.ctx,
             Self::Warn => pal.warn,
             Self::Error => pal.error,
         }
@@ -93,7 +93,7 @@ impl SciApp {
         self.set_status(StatusKind::Error, text);
     }
 
-    pub(super) fn status_feedback(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn status_feedback(&mut self, ui: &mut egui::Ui, width: f32) {
         let elapsed = self.status.at.elapsed();
         let color = if self.status.kind == StatusKind::Success && elapsed >= Duration::from_secs(8) {
             self.pal.weak
@@ -106,26 +106,33 @@ impl SciApp {
         if self.busy_action.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Progress);
         }
-        let width = if self.stats_text().is_empty() {
-            ui.available_width()
-        } else {
-            ui.available_width() * 0.55
-        };
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(
                 egui::vec2(crate::theme::space::L, crate::theme::space::L),
                 egui::Sense::hover(),
             );
-            status_icon(ui.painter(), rect, self.status.kind, color);
+            if self.status.as_str() == "就绪" {
+                ui.painter().circle_filled(rect.center(), 7., self.pal.soft);
+                ui.painter().circle_filled(rect.center(), 3.5, self.pal.ctx);
+            } else {
+                status_icon(ui.painter(), rect, self.status.kind, color);
+            }
             let response = ui
                 .allocate_ui_with_layout(
-                    egui::vec2((width - rect.width()).max(0.0), ui.spacing().interact_size.y),
+                    egui::vec2(
+                        (width - rect.width() - 2. * ui.spacing().item_spacing.x).max(0.0),
+                        ui.spacing().interact_size.y,
+                    ),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.add(
-                            egui::Label::new(RichText::new(self.status.as_str()).color(color))
-                                .truncate()
-                                .sense(egui::Sense::click()),
+                            egui::Label::new(
+                                RichText::new(self.status.as_str())
+                                    .size(crate::theme::size::COMPACT)
+                                    .color(color),
+                            )
+                            .truncate()
+                            .sense(egui::Sense::click()),
                         )
                     },
                 )

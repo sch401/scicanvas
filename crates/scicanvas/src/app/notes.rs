@@ -45,15 +45,22 @@ impl SciApp {
 
     pub(super) fn note_ui(&mut self, ui: &mut egui::Ui, id: u64) {
         let mut editing = self.note_editing.contains(&id);
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut editing, false, "预览");
-            ui.selectable_value(&mut editing, true, "编辑");
-            ui.separator();
-            if ui.button("导出…").clicked() {
-                self.active = Some(id);
-                self.run_command("note.export");
-            }
-        });
+        egui::Frame::none()
+            .fill(self.pal.title_in)
+            .inner_margin(egui::Margin::symmetric(10., 5.))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut editing, false, "预览");
+                    ui.selectable_value(&mut editing, true, "编辑");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("导出…").clicked() {
+                            self.active = Some(id);
+                            self.run_command("note.export");
+                        }
+                    });
+                });
+            });
         if editing {
             self.note_editing.insert(id);
         } else {
@@ -67,7 +74,7 @@ impl SciApp {
                 .auto_shrink(false)
                 .show(ui, |ui| {
                     egui::Frame::none()
-                        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                        .inner_margin(egui::Margin::symmetric(16., 10.))
                         .show(ui, |ui| crate::markdown::show(ui, &note.text, &pal));
                 });
             return;
@@ -79,6 +86,7 @@ impl SciApp {
                 ui.add(
                     egui::TextEdit::multiline(&mut text)
                         .id_salt(("note-text", id))
+                        .margin(egui::vec2(12., 10.))
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
                         .desired_rows(20),

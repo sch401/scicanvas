@@ -28,9 +28,7 @@ impl Dialog {
                 .small()
                 .color(pal.weak),
             );
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(4.0);
+
             let table: Vec<_> = rows.iter().map(|(a, b)| vec![a.clone(), b.clone()]).collect();
             let text = table.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
             action = result_actions(

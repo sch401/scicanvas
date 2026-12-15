@@ -70,7 +70,7 @@ pub(super) fn signal(commands: &mut Vec<Command>) {
         c(
             "signal.baseline",
             "扣除基线…",
-            "fitlin",
+            "subtract-baseline",
             "",
             "分析",
             "baseline subtract als asymmetric least squares background correction 基线 扣除基线 背景 自动基线",

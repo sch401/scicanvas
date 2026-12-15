@@ -6,54 +6,39 @@ impl Dialog {
             unreachable!()
         };
         let mut action = Action::None;
-        window(ctx, "单因素方差分析").centered().open(open).show(ctx, |ui| {
-            let (table, groups) = anova_rows(result, names);
-            let pairs = tukey_rows(tukey, names);
-            for (gi, rows) in [table, groups, pairs].iter().enumerate() {
-                if gi == 2 {
-                    ui.label(RichText::new("Tukey HSD 多重比较（95% 置信区间）").strong());
-                }
-                egui::Grid::new(("anova-grid", gi))
-                    .striped(true)
-                    .num_columns(rows[0].len())
-                    .spacing([18.0, 4.0])
-                    .show(ui, |ui| {
-                        for (ri, row) in rows.iter().enumerate() {
-                            for (ci, cell) in row.iter().enumerate() {
-                                if ri == 0 {
-                                    ui.label(RichText::new(cell).color(pal.weak));
-                                } else if ci == 0 {
-                                    ui.label(cell);
-                                } else {
-                                    ui.label(RichText::new(cell).monospace());
-                                }
-                            }
-                            ui.end_row();
-                        }
-                    });
-                ui.add_space(8.0);
-            }
-            let verdict = if result.p < 0.05 {
-                "α = 0.05 时各组均值有显著差异"
-            } else {
-                "α = 0.05 时不能认为各组均值有差异"
-            };
-            ui.label(
-                RichText::new(format!("{verdict}。缺失值已跳过。"))
-                    .small()
-                    .color(pal.weak),
-            );
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(4.0);
-            let (mut rows, groups) = anova_rows(result, names);
-            let pairs = tukey_rows(tukey, names);
-            let markdown = anova_markdown(&rows, &groups, &pairs);
-            rows.extend(groups);
-            rows.extend(pairs);
-            let text = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
-            action = result_actions(ui, "方差分析结果", &rows, markdown, text);
-        });
+        window(ctx, "单因素方差分析")
+            .centered()
+            .default_width(560.)
+            .open(open)
+            .show(ctx, |ui| {
+                let (table, groups) = anova_rows(result, names);
+                let pairs = tukey_rows(tukey, names);
+                egui::ScrollArea::both().max_height(434.).show(ui, |ui| {
+                    for (gi, rows) in [table, groups, pairs].iter().enumerate() {
+                        crate::theme::section(ui, ["方差分析", "分组统计", "Tukey HSD 多重比较（95% 置信区间）"][gi]);
+                        table_grid(ui, ("anova-grid", gi), rows, pal);
+                        ui.add_space(8.);
+                    }
+                });
+                let verdict = if result.p < 0.05 {
+                    "α = 0.05 时各组均值有显著差异"
+                } else {
+                    "α = 0.05 时不能认为各组均值有差异"
+                };
+                ui.label(
+                    RichText::new(format!("{verdict}。缺失值已跳过。"))
+                        .small()
+                        .color(pal.weak),
+                );
+
+                let (mut rows, groups) = anova_rows(result, names);
+                let pairs = tukey_rows(tukey, names);
+                let markdown = anova_markdown(&rows, &groups, &pairs);
+                rows.extend(groups);
+                rows.extend(pairs);
+                let text = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+                action = result_actions(ui, "方差分析结果", &rows, markdown, text);
+            });
         action
     }
 }

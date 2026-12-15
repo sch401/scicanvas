@@ -151,9 +151,14 @@ impl PeakFitEditor {
                 hint(ui, "先预览初值，再拟合。");
                 form(ui, "peak-initial", |f| {
                     f.row("初始值", |ui| {
-                        if multiline(ui, &mut self.initial)
-                            .on_hover_text("留空则自动寻峰。")
-                            .changed()
+                        if multiline_editor(
+                            ui,
+                            egui::TextEdit::multiline(&mut self.initial)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(2),
+                        )
+                        .on_hover_text("留空则自动寻峰。")
+                        .changed()
                         {
                             self.preview = None;
                         }
@@ -259,7 +264,11 @@ impl PeakFitEditor {
     }
 }
 fn preview_plot(ui: &mut egui::Ui, xs: &[f64], ys: &[f64], curve: &[[f64; 2]]) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 140.), egui::Sense::hover());
+    let pal = crate::theme::palette_for(ui.ctx());
+    let (panel, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 110.), egui::Sense::hover());
+    ui.painter()
+        .rect(panel, 6., pal.title_in, egui::Stroke::new(1.0_f32, pal.line));
+    let rect = panel.shrink2(egui::vec2(10., 8.));
     let points: Vec<_> = xs
         .iter()
         .zip(ys)
@@ -281,11 +290,12 @@ fn preview_plot(ui: &mut egui::Ui, xs: &[f64], ys: &[f64], curve: &[[f64; 2]]) {
         )
     };
     let painter = ui.painter();
-    for point in points {
-        painter.circle_filled(at(point), 2., ui.visuals().text_color());
-    }
+
     painter.add(egui::Shape::line(
         curve.iter().map(|p| at(*p)).collect(),
-        egui::Stroke::new(1.5_f32, ui.visuals().selection.bg_fill),
+        egui::Stroke::new(1.8_f32, pal.accent),
     ));
+    for point in points {
+        painter.circle(at(point), 2.4, pal.ctx, egui::Stroke::new(0.7_f32, pal.window));
+    }
 }

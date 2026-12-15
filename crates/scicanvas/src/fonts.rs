@@ -76,9 +76,17 @@ pub fn setup(ctx: &egui::Context) -> bool {
             }
             _ => "cjk",
         };
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts.families.entry(family).or_default().insert(0, ui.to_owned());
-        }
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, ui.to_owned());
+        // 表格数字优先用等宽字体，中文仍使用界面字体回退。
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(1, ui.to_owned());
     } else {
         eprintln!("SciCanvas: 没有找到中文字体，中文会显示成方框。可以设置环境变量 SCICANVAS_FONT=字体文件路径");
     }

@@ -30,6 +30,7 @@ fn sources() -> Vec<(&'static str, String)> {
         source_ui_groups(),
         source_menu_icons(),
         source_analysis_icons(),
+        analysis_tools(),
         source_action_icons(),
     ]
     .concat()
@@ -467,20 +468,20 @@ struct ThemeColors {
 }
 
 const LIGHT: ThemeColors = ThemeColors {
-    ink: "#1e2633",
-    b: "#2563c9",
-    r: "#d9372b",
-    g: "#2f9e44",
-    o: "#e08a00",
+    ink: "#324961",
+    b: "#1e65cb",
+    r: "#e05a3a",
+    g: "#048e7d",
+    o: "#cf801a",
     paper: "#ffffff",
 };
 const DARK: ThemeColors = ThemeColors {
-    ink: "#e3e8ef",
-    b: "#6ea8ff",
-    r: "#ff6b5e",
-    g: "#5ccf8b",
-    o: "#f0b45a",
-    paper: "#1b1f25",
+    ink: "#e4efff",
+    b: "#89c1ff",
+    r: "#ff9378",
+    g: "#60dac3",
+    o: "#f7c77e",
+    paper: "#152942",
 };
 
 fn colorize(svg: &str, c: &ThemeColors) -> String {
@@ -514,6 +515,15 @@ fn cache() -> &'static Cache {
 
 /// 功能区图标。名称不存在时退回“帮助”图标。
 pub fn icon(name: &str, dark: bool) -> egui::Image<'static> {
+    icon_asset(name, dark, "icon")
+}
+
+/// 小按钮与功能区主按钮分别缓存纹理，避免将先绘制的小图标放大。
+pub fn large_icon(name: &str, dark: bool) -> egui::Image<'static> {
+    icon_asset(name, dark, "large")
+}
+
+fn icon_asset(name: &str, dark: bool, scale: &str) -> egui::Image<'static> {
     let key = (name.to_string(), dark);
     let (name, bytes) = match cache().get(&key) {
         Some(b) => (name, *b),
@@ -521,7 +531,7 @@ pub fn icon(name: &str, dark: bool) -> egui::Image<'static> {
     };
     egui::Image::from_bytes(
         format!(
-            "bytes://scicanvas/icon/{}/{}.svg",
+            "bytes://scicanvas/{scale}/{}/{}.svg",
             if dark { "dark" } else { "light" },
             name
         ),
@@ -540,6 +550,20 @@ pub fn thumb(kind: &str) -> egui::Image<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_command_has_an_icon_in_both_themes() {
+        for c in crate::commands::commands() {
+            for dark in [true, false] {
+                assert!(
+                    cache().contains_key(&(c.icon.to_owned(), dark)),
+                    "{} has no icon {}",
+                    c.id,
+                    c.icon
+                );
+            }
+        }
+    }
 
     #[test]
     fn all_icons_and_thumbnails_render_at_multiple_sizes() {
@@ -849,6 +873,47 @@ fn source_menu_icons() -> Vec<(&'static str, String)> {
         (
             "template-open",
             wrap(r#"<path d="M4 2h16v20H4zM7 5h10v6H7zM12 13v7M9 16l3-3 3 3"/>"#),
+        ),
+    ]
+}
+
+fn analysis_tools() -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "fit-nonlinear",
+            wrap(&format!(
+                r#"{AX}<path d="M6 17C11 17 8 5 13 5S16 17 21 17" stroke="IC_B" stroke-width="1.9"/><g fill="IC_G" stroke="none"><circle cx="6" cy="15" r="1.4"/><circle cx="10" cy="11" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="13" r="1.4"/></g>"#
+            )),
+        ),
+        (
+            "interpolate",
+            wrap(
+                r#"<path d="M4 18C7 17 7 7 12 7S17 13 21 11" stroke="IC_B"/><path d="M12 10v10" stroke="IC_G" stroke-dasharray="2 3"/><circle cx="4" cy="18" r="2" fill="IC_PAPER"/><circle cx="20" cy="11" r="2" fill="IC_PAPER"/><circle cx="12" cy="7" r="2.4" fill="IC_G" stroke="none"/>"#,
+            ),
+        ),
+        (
+            "outlier",
+            wrap(&format!(
+                r#"{AX}<g fill="IC_B" stroke="none"><circle cx="8" cy="14" r="1.5"/><circle cx="11" cy="11" r="1.5"/><circle cx="15" cy="15" r="1.5"/><circle cx="11" cy="17" r="1.5"/><circle cx="17" cy="12" r="1.5"/></g><circle cx="19" cy="5" r="2.5" stroke="IC_R"/>"#
+            )),
+        ),
+        (
+            "correlation",
+            wrap(&format!(
+                r#"{AX}<path d="M6 17L21 5" stroke="IC_G"/><g fill="IC_B" stroke="none"><circle cx="7" cy="14" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="18" cy="4" r="1.6"/><circle cx="20" cy="9" r="1.6"/></g>"#
+            )),
+        ),
+        (
+            "subtract-baseline",
+            wrap(&format!(
+                r#"{AX}<path d="M6 17L21 13" stroke="IC_R" stroke-dasharray="2 2"/><path d="M6 13L9 12C11 12 10 4 13 4S15 11 17 10L21 9" stroke="IC_B"/>"#
+            )),
+        ),
+        (
+            "plot-gallery",
+            wrap(
+                r#"<rect x="2.5" y="3.5" width="19" height="17" rx="2" stroke="IC_B"/><path d="M12 4v16M3 12h18" stroke="IC_B" opacity=".6"/><path d="M5 10l2-3 2 1 1-2M15 10V8M18 10V6M5 18l4-3M15 18l1-3 3 3" stroke="IC_G"/>"#,
+            ),
         ),
     ]
 }

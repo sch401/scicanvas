@@ -494,7 +494,7 @@ pub fn show(ctx: &egui::Context, app: &SciApp, st: &mut UiState, pal: &Palette, 
     let dark = pal.dark;
 
     egui::TopBottomPanel::top("ribbon")
-        .frame(egui::Frame::none().fill(pal.chrome))
+        .frame(egui::Frame::none().fill(pal.panel))
         .show_separator_line(false)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
@@ -505,36 +505,57 @@ pub fn show(ctx: &egui::Context, app: &SciApp, st: &mut UiState, pal: &Palette, 
             );
             crate::chrome::store_caption(ctx, title_rect);
             crate::chrome::drag_area(ui, title_rect);
+            ui.painter().rect_filled(title_rect, 0., pal.chrome);
             ui.allocate_ui_with_layout(title_rect.size(), Layout::left_to_right(Align::Center), |ui| {
+                ui.add_space(crate::theme::space::M);
+                let (logo, _) = ui.allocate_exact_size(vec2(25., 25.), Sense::hover());
+                crate::theme::brand_mark(ui.painter(), logo, pal);
+                ui.add_space(2.);
+                ui.label(
+                    RichText::new("SciCanvas")
+                        .size(crate::theme::size::BRAND)
+                        .strong()
+                        .color(pal.on_accent),
+                );
                 ui.add_space(crate::theme::space::S);
+                let (divider, _) = ui.allocate_exact_size(vec2(1., 19.), Sense::hover());
+                ui.painter().rect_filled(divider, 0., pal.on_accent_alpha(56));
+                ui.add_space(4.);
                 for id in QAT {
                     if let Some(c) = commands::find(id) {
-                        if icon_button(ui, app, c, dark, pal, 18.0).clicked() {
+                        if icon_button(ui, app, c, pal).clicked() {
                             *clicked = Some(c.id);
                         }
                     }
                 }
-                ui.add_space(crate::theme::space::S);
-                ui.label(RichText::new("SciCanvas").strong().color(pal.accent));
-                ui.add_space(crate::theme::space::S);
-                ui.label(RichText::new(app.doc_title()).color(pal.weak));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if crate::chrome::buttons(ui, pal) {
                         *clicked = Some("app.quit");
                     }
                     ui.add_space(crate::theme::space::M);
-                    let text = RichText::new("搜索命令            Ctrl K").color(pal.weak);
-                    let b = egui::Button::image_and_text(
-                        icons::icon("search", dark).fit_to_exact_size(vec2(14.0, 14.0)),
-                        text,
-                    )
-                    .min_size(vec2(220.0, 24.0));
-                    if ui.add(b).on_hover_text("搜索任何命令（Ctrl+K）").clicked() {
+                    if command_search(ui, pal).clicked() {
                         *clicked = Some("palette.open");
+                    }
+                    if ui.available_width() > 96. {
+                        let slot = ui.available_rect_before_wrap().shrink2(vec2(10., 0.));
+                        let title = app.doc_title();
+                        let label = egui::WidgetText::from(RichText::new(&title).color(pal.on_accent_alpha(222)));
+                        let galley = label.into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Truncate),
+                            slot.width(),
+                            egui::TextStyle::Body,
+                        );
+                        let half = galley.size().x / 2.;
+                        let center = title_rect.center().x.max(slot.left() + half).min(slot.right() - half);
+                        ui.painter().with_clip_rect(slot).galley(
+                            egui::pos2(center - half, title_rect.center().y - galley.size().y / 2.),
+                            galley,
+                            pal.on_accent,
+                        );
                     }
                 });
             });
-            ui.add_space(crate::theme::space::XS);
 
             // 选项卡栏
             let tabs_resp = ui.horizontal(|ui| {
@@ -597,6 +618,42 @@ pub fn show(ctx: &egui::Context, app: &SciApp, st: &mut UiState, pal: &Palette, 
     }
 }
 
+fn command_search(ui: &mut egui::Ui, pal: &Palette) -> egui::Response {
+    let w = (ui.available_width() * 0.48).clamp(28., 250.);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 27.), Sense::click());
+    let p = ui.painter();
+    p.rect(
+        r,
+        7.,
+        if resp.hovered() { pal.keycap } else { pal.search },
+        Stroke::new(1.0_f32, pal.keycap),
+    );
+    let ic = egui::pos2(r.left() + 14., r.center().y);
+    icons::icon("search", true).paint_at(ui, Rect::from_center_size(ic, vec2(16., 16.)));
+    if w > 105. {
+        p.text(
+            ic + vec2(15., 0.),
+            Align2::LEFT_CENTER,
+            "搜索命令",
+            FontId::proportional(crate::theme::size::COMPACT),
+            pal.on_accent_alpha(220),
+        );
+    }
+    if w > 155. {
+        let key = Rect::from_center_size(r.right_center() - vec2(30., 0.), vec2(48., 18.));
+        p.rect_filled(key, 4., pal.keycap);
+        p.text(
+            key.center(),
+            Align2::CENTER_CENTER,
+            "Ctrl+K",
+            FontId::monospace(crate::theme::size::SMALL),
+            pal.on_accent,
+        );
+    }
+    resp.on_hover_text("搜索任何命令（Ctrl+K）")
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 fn panel(ui: &mut egui::Ui, app: &SciApp, tab_id: &str, pal: &Palette, clicked: &mut Option<&'static str>) {
     let Some(tab) = TABS.iter().find(|t| t.id == tab_id) else {
         return;
@@ -605,8 +662,8 @@ fn panel(ui: &mut egui::Ui, app: &SciApp, tab_id: &str, pal: &Palette, clicked: 
         .fill(pal.panel)
         .stroke(Stroke::new(1.0_f32, pal.line))
         .inner_margin(egui::Margin {
-            left: 6.0,
-            right: 6.0,
+            left: 10.0,
+            right: 10.0,
             top: 4.0,
             bottom: 2.0,
         })
@@ -796,9 +853,9 @@ fn plot_gallery(
     clicked: &mut Option<&'static str>,
 ) {
     egui::Frame::none()
-        .fill(ui.visuals().extreme_bg_color)
+        .fill(pal.title_in)
         .stroke(Stroke::new(1.0_f32, pal.line))
-        .rounding(4.0)
+        .rounding(7.0)
         .inner_margin(2.0)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -832,9 +889,17 @@ fn thumbnail_grid(
         .map(|command| gallery_tile_width(ui, command))
         .fold(72.0_f32, f32::max);
     let height = (ui.ctx().screen_rect().height() - 150.0).clamp(120.0, 540.0);
+    // 图库按每次滚轮的实际距离移动，停下后小图块不会在按下和松开之间滑走。
+    let viewport = Rect::from_min_size(
+        ui.cursor().min,
+        vec2(3. * tile_width + 2. * crate::theme::space::XS, height),
+    );
+    if ui.rect_contains_pointer(viewport) {
+        ui.input_mut(|input| input.smooth_scroll_delta.y = input.raw_scroll_delta.y);
+    }
     egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
         for (category, ids) in PLOT_CATEGORIES {
-            ui.label(egui::RichText::new(*category).strong());
+            ui.label(egui::RichText::new(*category).strong().color(pal.accent));
             egui::Grid::new(("plot-menu-grid", category))
                 .num_columns(3)
                 .min_col_width(tile_width)
@@ -956,7 +1021,7 @@ fn button_bg(ui: &egui::Ui, rect: Rect, resp: &egui::Response, enabled: bool, ch
     } else {
         return;
     };
-    ui.painter().rect(rect, 4.0, fill, stroke);
+    ui.painter().rect(rect, 6.0, fill, stroke);
 }
 
 fn dim(enabled: bool, pal: &Palette) -> Color32 {
@@ -986,8 +1051,11 @@ fn big_button(ui: &mut egui::Ui, app: &SciApp, c: &Command, pal: &Palette) -> eg
     let size = vec2((galley.size().x + 14.0).max(58.0), 70.0);
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     button_bg(ui, rect, &resp, enabled, checked, pal);
-    let icon_rect = Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0), vec2(30.0, 30.0));
-    icons::icon(c.icon, pal.dark)
+    let icon_rect = Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0), vec2(27.0, 27.0));
+    if enabled && !resp.hovered() && !checked {
+        ui.painter().rect_filled(icon_rect.expand(4.), 8., pal.meta_bg);
+    }
+    icons::large_icon(c.icon, pal.dark)
         .tint(dim(enabled, pal))
         .paint_at(ui, icon_rect);
     let text_pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.top() + 44.0);
@@ -1128,8 +1196,11 @@ fn gallery_tile(
     let kind = c.id.split('.').nth(1).unwrap_or("line");
     let thumb_rect = Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 24.0), vec2(58.0, 40.0));
     icons::thumb(kind).tint(dim(enabled, pal)).paint_at(ui, thumb_rect);
-    ui.painter()
-        .rect_stroke(thumb_rect, 3.0, Stroke::new(1.0_f32, pal.line));
+    ui.painter().rect_stroke(
+        thumb_rect,
+        3.0,
+        Stroke::new(1.0_f32, if checked { pal.accent } else { pal.line }),
+    );
     ui.painter().text(
         egui::pos2(rect.center().x, rect.bottom() - 9.0),
         Align2::CENTER_CENTER,
@@ -1140,34 +1211,37 @@ fn gallery_tile(
     resp.on_hover_ui(|ui| plot_hover(ui, app, c, clicked, in_menu))
 }
 
-fn icon_button(ui: &mut egui::Ui, app: &SciApp, c: &Command, dark: bool, pal: &Palette, size: f32) -> egui::Response {
+fn icon_button(ui: &mut egui::Ui, app: &SciApp, c: &Command, pal: &Palette) -> egui::Response {
     let enabled = (c.when)(app).is_ok();
-    let (rect, resp) = ui.allocate_exact_size(
-        vec2(size + 10.0, size + 8.0),
-        if enabled { Sense::click() } else { Sense::hover() },
-    );
-    button_bg(ui, rect, &resp, enabled, false, pal);
-    icons::icon(c.icon, dark)
+    let (rect, resp) = ui.allocate_exact_size(vec2(27., 28.), if enabled { Sense::click() } else { Sense::hover() });
+    if enabled && resp.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            5.,
+            pal.on_accent_alpha(if resp.is_pointer_button_down_on() { 55 } else { 31 }),
+        );
+    }
+    icons::icon(c.icon, true)
         .tint(dim(enabled, pal))
-        .paint_at(ui, Rect::from_center_size(rect.center(), vec2(size, size)));
+        .paint_at(ui, Rect::from_center_size(rect.center(), vec2(18., 18.)));
     resp.on_hover_text(commands::tooltip(app, c))
 }
 
 fn file_tab(ui: &mut egui::Ui, pal: &Palette) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        "文件".to_string(),
+    let (r, resp) = ui.allocate_exact_size(vec2(62., 34.), Sense::click());
+    let p = ui.painter();
+    p.rect_filled(
+        r.shrink2(vec2(2., 4.)),
+        6.,
+        if resp.hovered() { pal.backstage } else { pal.accent_fill },
+    );
+    p.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        "文件",
         FontId::proportional(crate::theme::size::BODY),
         pal.on_accent,
     );
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 28.0, 26.0), Sense::click());
-    let fill = if resp.hovered() {
-        pal.accent.gamma_multiply(1.15)
-    } else {
-        pal.accent
-    };
-    ui.painter().rect_filled(rect, 4.0, fill);
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, pal.on_accent);
     resp.on_hover_text("新建、打开、保存、导出")
 }
 
@@ -1181,40 +1255,20 @@ fn tab_button(ui: &mut egui::Ui, t: &Tab, selected: bool, pal: &Palette) -> egui
     };
     let font = FontId::proportional(crate::theme::size::BODY);
     let galley = ui.painter().layout_no_wrap(t.label.to_string(), font, color);
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 28.0, 30.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 30., 34.), Sense::click());
     let p = ui.painter();
+    if resp.hovered() || t.ctx.is_some() {
+        p.rect_filled(
+            rect.shrink2(vec2(1., 4.)),
+            6.,
+            if t.ctx.is_some() { pal.soft } else { pal.hover },
+        );
+    }
     if selected {
-        let r = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y + 1.0));
-        p.rect(
-            r,
-            egui::Rounding {
-                nw: 5.0,
-                ne: 5.0,
-                sw: 0.0,
-                se: 0.0,
-            },
-            pal.panel,
-            Stroke::new(1.0_f32, pal.line),
-        );
-        // 盖住面板顶边，让选中的选项卡和面板连在一起
-        p.line_segment(
-            [
-                egui::pos2(rect.left() + 1.0, rect.bottom() + 0.5),
-                egui::pos2(rect.right() - 1.0, rect.bottom() + 0.5),
-            ],
-            Stroke::new(2.0_f32, pal.panel),
-        );
-    } else if resp.hovered() {
-        p.rect_filled(rect.shrink2(vec2(0.0, 2.0)), 4.0, pal.hover);
+        let bar = Rect::from_center_size(rect.center_bottom() - vec2(0., 1.75), vec2(galley.size().x + 12., 3.));
+        p.rect_filled(bar, 1.5, color);
     }
-    if t.ctx.is_some() {
-        let bar = Rect::from_min_size(
-            egui::pos2(rect.left() + 6.0, rect.top()),
-            vec2(rect.width() - 12.0, 3.0),
-        );
-        p.rect_filled(bar, 1.5, pal.ctx);
-    }
-    p.galley(rect.center() - galley.size() / 2.0, galley, color);
+    p.galley(rect.center() - galley.size() / 2., galley, color);
     resp.on_hover_text(match t.ctx {
         Some(Ctx::Book) => "工作簿工具：激活工作簿时出现",
         Some(Ctx::Graph) => "图形工具：激活图形时出现",
@@ -1234,7 +1288,7 @@ pub fn backstage(
     let dark = pal.dark;
     egui::SidePanel::left("backstage-nav")
         .resizable(false)
-        .exact_width(210.0)
+        .exact_width(226.0)
         .frame(
             egui::Frame::none()
                 .fill(pal.backstage)
@@ -1272,9 +1326,19 @@ pub fn backstage(
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 if !app.settings.recent.is_empty() {
-                    ui.heading("最近打开");
+                    crate::theme::section(ui, "最近打开");
                     for (index, path) in app.settings.recent.iter().enumerate() {
-                        if ui.button(path.display().to_string()).clicked() {
+                        if ui
+                            .add(
+                                egui::Button::image_and_text(
+                                    icons::icon("open", dark).fit_to_exact_size(vec2(17., 17.)),
+                                    path.display().to_string(),
+                                )
+                                .frame(false)
+                                .min_size(vec2(0., 28.)),
+                            )
+                            .clicked()
+                        {
                             st.recent_open = Some(index);
                             *clicked = Some("file.recent");
                             st.backstage = false;
@@ -1322,7 +1386,7 @@ pub fn backstage(
                     }
                 });
                 ui.add_space(20.0);
-                ui.label(RichText::new("保存位置").strong().color(pal.weak));
+                crate::theme::section(ui, "保存位置");
                 ui.add_space(crate::theme::space::XS);
                 let where_ = match &app.project_path {
                     Some(p) => format!("当前项目文件：{}", p.display()),
@@ -1330,7 +1394,7 @@ pub fn backstage(
                 };
                 ui.label(where_);
                 ui.add_space(20.0);
-                ui.label(RichText::new("常用快捷键").strong().color(pal.weak));
+                crate::theme::section(ui, "常用快捷键");
                 ui.add_space(crate::theme::space::XS);
                 egui::Grid::new("backstage-keys")
                     .num_columns(2)
@@ -1342,7 +1406,7 @@ pub fn backstage(
                             .collect();
                         shortcuts.sort_by_key(|c| (c.group, c.label));
                         for c in shortcuts {
-                            ui.label(RichText::new(c.keys).monospace());
+                            ui.label(RichText::new(c.keys).monospace().color(pal.accent));
                             ui.label(c.label);
                             ui.end_row();
                         }
@@ -1359,7 +1423,8 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, label: &str, keys: &str, enabled: boo
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 36.0), if enabled { Sense::click() } else { Sense::hover() });
     if enabled && resp.hovered() {
-        ui.painter().rect_filled(rect, 0.0, pal.on_accent_alpha(40));
+        ui.painter()
+            .rect_filled(rect.shrink2(vec2(6., 1.)), 6.0, pal.on_accent_alpha(38));
     }
     let alpha = if enabled { 255 } else { 120 };
     // 图标在蓝底上统一染成白色
@@ -1390,7 +1455,12 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, label: &str, keys: &str, enabled: boo
 fn project_card(ui: &mut egui::Ui, icon: &str, name: &str, sub: &str, dark: bool, pal: &Palette) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(230.0, 52.0), Sense::click());
     let stroke = if resp.hovered() { pal.accent } else { pal.line };
-    ui.painter().rect(rect, 6.0, pal.panel, Stroke::new(1.0_f32, stroke));
+    ui.painter().rect(
+        rect,
+        8.0,
+        if resp.hovered() { pal.hover } else { pal.title_in },
+        Stroke::new(1.0_f32, stroke),
+    );
     icons::icon(icon, dark).paint_at(
         ui,
         Rect::from_min_size(egui::pos2(rect.left() + 12.0, rect.center().y - 11.0), vec2(22.0, 22.0)),
@@ -1498,7 +1568,7 @@ pub fn palette(ctx: &egui::Context, app: &SciApp, st: &mut UiState, pal: &Palett
                     let selected = i == ps.sel;
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
                     if selected {
-                        ui.painter().rect_filled(rect, 5.0, pal.accent);
+                        ui.painter().rect_filled(rect, 6.0, pal.accent_fill);
                         if scroll {
                             resp.scroll_to_me(None);
                         }

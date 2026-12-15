@@ -83,10 +83,10 @@ impl LayerContents {
     }
 
     fn show_available_data(&mut self, ui: &mut egui::Ui, project: &scicanvas_core::Project) {
-        ui.strong("可用数据");
+        crate::theme::section(ui, "可用数据");
         egui::ScrollArea::vertical()
             .id_salt("contents-data")
-            .max_height(140.0)
+            .max_height(202.0)
             .show(ui, |ui| {
                 for book in &project.books {
                     egui::CollapsingHeader::new(&book.name)
@@ -130,7 +130,7 @@ impl LayerContents {
     }
 
     fn show_current_curves(&mut self, ui: &mut egui::Ui, project: &scicanvas_core::Project) {
-        ui.strong("当前图层曲线");
+        crate::theme::section(ui, "当前图层曲线");
         let keys = self.draft.plot_keys(true);
         let plots = self.draft.plots(&|id| project.book(id));
         egui::ScrollArea::vertical()

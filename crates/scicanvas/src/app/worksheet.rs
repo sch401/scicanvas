@@ -615,15 +615,21 @@ impl SciApp {
             let mut use_visible = book.uses_visible_rows();
             let total = book.nrows();
             let enabled = !self.modal_active();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("已筛选：显示 {} / {} 行", rows.len(), total)).color(pal.accent));
-                if ui
-                    .add_enabled(enabled, egui::Checkbox::new(&mut use_visible, "绘图和分析只使用可见行"))
-                    .changed()
-                {
-                    visible_toggle = Some(use_visible);
-                }
-            });
+            egui::Frame::none()
+                .fill(pal.soft)
+                .inner_margin(egui::Margin::symmetric(8., 4.))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("已筛选：显示 {} / {} 行", rows.len(), total)).color(pal.ctx));
+                        if ui
+                            .add_enabled(enabled, egui::Checkbox::new(&mut use_visible, "绘图和分析只使用可见行"))
+                            .changed()
+                        {
+                            visible_toggle = Some(use_visible);
+                        }
+                    });
+                });
         }
 
         // 表格本身是一个可获得键盘焦点的部件：方向键、Tab、Esc 留给表格，不让 egui 拿去切换焦点
@@ -711,7 +717,7 @@ impl SciApp {
         // 可见的表格区域（拖到上下边缘时自动滚动）
         let view = ui.clip_rect();
         st.viewport_width = ui.available_width();
-        let grid = egui::Stroke::new(1.0_f32, pal.meta_bg);
+        let grid = egui::Stroke::new(1.0_f32, pal.grid);
         let mut frame = SheetFrame {
             menu,
             frozen,

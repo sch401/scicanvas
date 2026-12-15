@@ -56,9 +56,11 @@ impl SciApp {
         dialogs::window(ctx, &title)
             .id(egui::Id::new("scicanvas-props"))
             .open(&mut open)
-            .default_width(360.0)
-            .default_height(ctx.screen_rect().height() * 0.75)
+            .default_width(crate::theme::dialog::SMALL)
+            .default_height(ctx.screen_rect().height() * 0.87)
             .show(ctx, |ui| {
+                ui.spacing_mut().interact_size.y = 22.;
+                ui.spacing_mut().item_spacing.y = 4.;
                 let actual = crate::plot::cached_layout(
                     ui,
                     egui::Id::new(("props-ranges", gid)),
@@ -191,10 +193,12 @@ impl SciApp {
 }
 
 fn props_section(ui: &mut egui::Ui, key: &str, title: &str, open: bool, content: impl FnOnce(&mut dialogs::Form<'_>)) {
-    egui::CollapsingHeader::new(title)
+    let pal = crate::theme::palette_for(ui.ctx());
+    egui::CollapsingHeader::new(RichText::new(title).color(pal.accent).strong())
         .id_salt(("props-section", key))
         .default_open(open)
         .show(ui, |ui| {
+            ui.add_space(4.);
             dialogs::form(ui, ("props-form", key), content);
         });
 }

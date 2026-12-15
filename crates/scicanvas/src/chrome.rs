@@ -5,7 +5,7 @@ use crate::theme::Palette;
 
 /// 边缘可拖动调整大小的宽度（逻辑像素）。
 const EDGE: f32 = 5.0;
-pub const CAPTION_HEIGHT: f32 = 30.0;
+pub const CAPTION_HEIGHT: f32 = 40.0;
 const BUTTON_W: f32 = 46.0;
 pub const BUTTONS_W: f32 = 3. * BUTTON_W + 8.;
 
@@ -32,7 +32,11 @@ pub fn edges(ctx: &egui::Context, pal: &Palette) {
         egui::Order::Foreground,
         egui::Id::new("window-border"),
     ))
-    .rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0_f32, pal.line));
+    .rect_stroke(
+        rect.shrink(0.5),
+        0.0,
+        Stroke::new(1.0_f32, pal.chrome.gamma_multiply(0.42)),
+    );
     let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
         return;
     };
@@ -93,7 +97,7 @@ fn draw_buttons(ui: &mut egui::Ui, pal: &Palette) -> bool {
     let ctx = ui.ctx().clone();
     let max = maximized(&ctx);
     let size = vec2(BUTTON_W, CAPTION_HEIGHT);
-    let ink = pal.ink;
+    let ink = pal.on_accent_alpha(231);
     let button = |ui: &mut egui::Ui, hover_fill: Color32, tip: &str| {
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let hovered = response.hovered();
@@ -113,7 +117,7 @@ fn draw_buttons(ui: &mut egui::Ui, pal: &Palette) -> bool {
     }
 
     // 最大化 / 还原
-    let (rect, toggle, _) = button(ui, pal.hover, if max { "向下还原" } else { "最大化" });
+    let (rect, toggle, _) = button(ui, pal.on_accent_alpha(34), if max { "向下还原" } else { "最大化" });
     let c = rect.center();
     if max {
         ui.painter().rect_stroke(
@@ -134,7 +138,7 @@ fn draw_buttons(ui: &mut egui::Ui, pal: &Palette) -> bool {
     }
 
     // 最小化
-    let (rect, minimize, _) = button(ui, pal.hover, "最小化");
+    let (rect, minimize, _) = button(ui, pal.on_accent_alpha(34), "最小化");
     let c = rect.center();
     ui.painter()
         .line_segment([c + vec2(-5.0, 0.0), c + vec2(5.0, 0.0)], stroke(ink));

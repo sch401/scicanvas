@@ -91,7 +91,7 @@ pub(super) fn load_svg(bytes: &[u8], hint: SizeHint) -> Result<ColorImage, Strin
         &mut pixmap.as_mut(),
     );
     // 沿用既有图标的颜色转换规则，避免改变半透明边缘。
-    Ok(ColorImage::from_rgba_unmultiplied(
+    Ok(ColorImage::from_rgba_premultiplied(
         [w as usize, h as usize],
         pixmap.data(),
     ))

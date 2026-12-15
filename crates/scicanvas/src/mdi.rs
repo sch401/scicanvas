@@ -11,7 +11,7 @@ use eframe::egui::{self, pos2, vec2, Color32, CursorIcon, Mesh, Pos2, Rect, Sens
 use crate::icons;
 use crate::theme::Palette;
 
-pub const TITLE_H: f32 = 24.0;
+pub const TITLE_H: f32 = 32.0;
 const MIN_W: f32 = 170.0;
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(220.0, 140.0);
 /// 鼠标离工作区边缘多近时触发贴靠。
@@ -178,12 +178,8 @@ fn title_button(
     let resp = ui.interact(r, id, Sense::click());
     let p = ui.painter();
     if resp.hovered() {
-        let bg = if kind == Btn::Close {
-            pal.danger
-        } else {
-            pal.on_accent_alpha(56)
-        };
-        p.rect_filled(r, 2.0, bg);
+        let bg = if kind == Btn::Close { pal.danger } else { pal.hover };
+        p.rect_filled(r, 5.0, bg);
     }
     let c = r.center();
     let s = Stroke::new(
@@ -271,38 +267,43 @@ pub fn window(
             }
 
             // 阴影、边框、底色
+            let corners = egui::Rounding {
+                nw: 8.,
+                ne: 8.,
+                sw: 0.,
+                se: 0.,
+            };
             if geom.state != WinState::Max {
                 painter.add(
                     Shadow {
-                        offset: vec2(2.0, 3.0),
-                        blur: 10.0,
+                        offset: vec2(0., 4.),
+                        blur: 14.,
                         spread: 0.0,
-                        color: pal.scrim(if pal.dark { 110 } else { 50 }),
+                        color: pal.scrim(if pal.dark { 86 } else { 25 }),
                     }
-                    .as_shape(rect, 0.0),
+                    .as_shape(rect, corners),
                 );
             }
-            painter.rect_filled(rect, 0.0, pal.window);
-
-            // 标题栏
+            painter.rect_filled(rect, corners, pal.window);
             let bar = Rect::from_min_size(rect.min, vec2(rect.width(), TITLE_H));
+            painter.rect_filled(bar, corners, if active { pal.window } else { pal.title_in });
+            let fg = if active { pal.ink } else { pal.weak };
+            painter.line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0_f32, pal.line));
             if active {
-                gradient(&painter, bar, pal.title, pal.title2);
-            } else {
-                painter.rect_filled(bar, 0.0, pal.title_in);
+                let rail = Rect::from_center_size(pos2(bar.left() + 6., bar.center().y), vec2(3., 16.));
+                gradient(&painter, rail, pal.title, pal.title2);
             }
-            let fg = if active { pal.on_accent } else { pal.ink };
             let bar_resp = ui.interact(bar, id.with("title"), Sense::click_and_drag());
             out.pressed = bar_resp.is_pointer_button_down_on();
-            let ic = Rect::from_center_size(pos2(bar.left() + 14.0, bar.center().y), vec2(14.0, 14.0));
-            icons::icon(icon, active || pal.dark).paint_at(ui, ic);
+            let ic = Rect::from_center_size(pos2(bar.left() + 22.0, bar.center().y), vec2(18.0, 18.0));
+            icons::icon(icon, pal.dark).paint_at(ui, ic);
 
             let bw = 22.0;
             let by = bar.center().y;
             let btn_rect = |i: usize| {
                 Rect::from_center_size(
                     pos2(bar.right() - 4.0 - bw / 2.0 - i as f32 * (bw + 2.0), by),
-                    vec2(bw, 18.0),
+                    vec2(bw, 22.0),
                 )
             };
             let title_clip = Rect::from_min_max(
@@ -389,8 +390,8 @@ pub fn window(
             }
 
             // 边框
-            let line = if active { pal.title } else { pal.line };
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, line));
+            let line = if active { pal.hover_line } else { pal.line };
+            painter.rect_stroke(rect, corners, Stroke::new(1.0_f32, line));
 
             resize_grips(ui, ctx, id, geom, rect, bar, pal);
         });

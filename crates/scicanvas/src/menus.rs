@@ -46,9 +46,10 @@ impl MenuState {
 pub(crate) fn menu_command(ui: &mut egui::Ui, app: &MenuState, id: &str) -> bool {
     let c = commands::find(id).expect("registered menu command");
     let (enabled, checked) = app.0.get(c.id).copied().unwrap();
-    let mut button = egui::Button::new(c.label).shortcut_text(c.keys);
+    let icon = crate::icons::icon(c.icon, ui.visuals().dark_mode).fit_to_exact_size(egui::vec2(16., 16.));
+    let mut button = egui::Button::image_and_text(icon, c.label).shortcut_text(c.keys);
     if let Some(checked) = checked {
-        let image = crate::icons::icon("menu-check", ui.visuals().dark_mode).fit_to_exact_size(egui::vec2(12., 12.));
+        let image = crate::icons::icon("menu-check", ui.visuals().dark_mode).fit_to_exact_size(egui::vec2(16., 16.));
         let image = if checked {
             image
         } else {
@@ -58,7 +59,7 @@ pub(crate) fn menu_command(ui: &mut egui::Ui, app: &MenuState, id: &str) -> bool
             .shortcut_text(c.keys)
             .selected(checked);
     }
-    let response = ui.add_enabled(enabled.is_ok(), button);
+    let response = ui.add_enabled(enabled.is_ok(), button.min_size(egui::vec2(0., 24.)));
     let response = if let Err(reason) = enabled {
         response.on_disabled_hover_text(reason)
     } else {

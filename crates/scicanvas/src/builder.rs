@@ -43,12 +43,12 @@ pub fn show(ctx: &egui::Context, project: &Project, draft: &mut Option<PlotSpec>
     crate::dialogs::window(ctx, "作图面板与图库")
         .id(egui::Id::new("plot-builder"))
         .open(&mut open)
-        .default_width(360.0)
+        .default_width(crate::theme::dialog::SMALL)
         .default_height(620.0)
         .resizable(true)
         .show(ctx, |ui| {
             ui.label(format!("数据：{}", book.name));
-            egui::CollapsingHeader::new("列映射").default_open(true).show(ui, |ui| {
+            builder_section(ui, "列映射").show(ui, |ui| {
                 column_chips(ui, book);
                 let frame = egui::Frame::group(ui.style());
                 let (_, dropped) = ui.dnd_drop_zone::<String, _>(frame, |ui| {
@@ -127,53 +127,51 @@ pub fn show(ctx: &egui::Context, project: &Project, draft: &mut Option<PlotSpec>
                 apply = true;
             }
 
-            egui::CollapsingHeader::new("图库 · 当前数据")
-                .default_open(true)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                        egui::Grid::new("builder-gallery").num_columns(1).show(ui, |ui| {
-                            for (i, preset) in scicanvas_core::presets::all().into_iter().enumerate() {
-                                ui.vertical(|ui| {
-                                    ui.label(preset.name);
-                                    let mut g = Graph::new(i as u64, "预览");
-                                    g.first_layer_mut().spec = layer.spec.clone();
-                                    let preview_valid = select_plot_type(g.first_layer_mut(), preset.kind)
-                                        .and_then(|_| g.first_layer().validate(book));
-                                    let selected = layer.plot_type == preset.kind;
-                                    let response = ui
-                                        .add_enabled_ui(preview_valid.is_ok(), |ui| {
-                                            let (rect, response) = ui.allocate_exact_size(
-                                                egui::vec2(ui.available_width().min(300.0), 170.0),
-                                                egui::Sense::click(),
+            builder_section(ui, "图库 · 当前数据").show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                    egui::Grid::new("builder-gallery").num_columns(1).show(ui, |ui| {
+                        for (i, preset) in scicanvas_core::presets::all().into_iter().enumerate() {
+                            ui.vertical(|ui| {
+                                ui.label(preset.name);
+                                let mut g = Graph::new(i as u64, "预览");
+                                g.first_layer_mut().spec = layer.spec.clone();
+                                let preview_valid = select_plot_type(g.first_layer_mut(), preset.kind)
+                                    .and_then(|_| g.first_layer().validate(book));
+                                let selected = layer.plot_type == preset.kind;
+                                let response = ui
+                                    .add_enabled_ui(preview_valid.is_ok(), |ui| {
+                                        let (rect, response) = ui.allocate_exact_size(
+                                            egui::vec2(ui.available_width().min(300.0), 170.0),
+                                            egui::Sense::click(),
+                                        );
+                                        if ui.is_rect_visible(rect) {
+                                            let sc = scicanvas_core::scene::layout_page(&g, project, &[]);
+                                            crate::plot::paint(ui, rect, &sc);
+                                        }
+                                        if selected {
+                                            ui.painter().rect_stroke(
+                                                rect,
+                                                0.0,
+                                                egui::Stroke::new(2.0_f32, ui.visuals().selection.bg_fill),
                                             );
-                                            if ui.is_rect_visible(rect) {
-                                                let sc = scicanvas_core::scene::layout_page(&g, project, &[]);
-                                                crate::plot::paint(ui, rect, &sc);
-                                            }
-                                            if selected {
-                                                ui.painter().rect_stroke(
-                                                    rect,
-                                                    0.0,
-                                                    egui::Stroke::new(2.0_f32, ui.visuals().selection.bg_fill),
-                                                );
-                                            }
-                                            response
-                                        })
-                                        .inner;
-                                    if response
-                                        .on_hover_text(
-                                            preview_valid.as_ref().err().map_or("点击选择此图型", String::as_str),
-                                        )
-                                        .clicked()
-                                    {
-                                        layer.spec = g.first_layer().spec.clone();
-                                    }
-                                });
-                                ui.end_row();
-                            }
-                        });
+                                        }
+                                        response
+                                    })
+                                    .inner;
+                                if response
+                                    .on_hover_text(
+                                        preview_valid.as_ref().err().map_or("点击选择此图型", String::as_str),
+                                    )
+                                    .clicked()
+                                {
+                                    layer.spec = g.first_layer().spec.clone();
+                                }
+                            });
+                            ui.end_row();
+                        }
                     });
                 });
+            });
         });
     *draft = open.then(|| selection_draft(&layer));
     apply
@@ -228,4 +226,9 @@ fn palette_choices(ui: &mut egui::Ui, layer: &mut Layer) {
             ui.selectable_value(&mut layer.color_map, color_map, color_map.label());
         }
     });
+}
+
+fn builder_section(ui: &egui::Ui, title: &str) -> egui::CollapsingHeader {
+    let pal = crate::theme::palette_for(ui.ctx());
+    egui::CollapsingHeader::new(egui::RichText::new(title).strong().color(pal.accent)).default_open(true)
 }

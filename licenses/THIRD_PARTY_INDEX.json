@@ -1,7 +1,7 @@
 {
   "target": "x86_64-pc-windows-msvc",
   "scope": "normal,build; all workspace features",
-  "cargo_lock_sha256": "68898c7f01a6d68d70163ede3d00764fc3f7542c1a3d03cbb9bd440233d8c2aa",
+  "cargo_lock_sha256": "edbdd21b63b0e9034bc91023e6011bffd724f22e73e676ac968586dfef788866",
   "packages": [
     {
       "name": "ab_glyph",

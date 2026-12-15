@@ -1,7 +1,7 @@
 use super::docking::{dock_panel, dock_target, docks, panel_header_height, store_docks, DockPanel};
 use super::*;
 
-pub(super) const PANEL_MARGIN: f32 = 8.0;
+pub(super) const PANEL_MARGIN: f32 = 10.0;
 
 pub(crate) struct SettingsWindow<'open> {
     window: egui::Window<'open>,
@@ -51,6 +51,10 @@ impl<'open> SettingsWindow<'open> {
             .data_mut(|d| d.remove_temp::<bool>(self.id.with("recenter")))
             .unwrap_or(false);
         let first_open = self.centered && (recenter || ctx.memory(|memory| memory.area_rect(self.id).is_none()));
+        // egui 首帧按预估尺寸布局，下帧取得换行后的实际尺寸再对中。
+        let measured = ctx
+            .data_mut(|d| d.remove_temp::<bool>(self.id.with("measure-center")))
+            .unwrap_or(false);
         let mut state = docks(ctx);
         if !state.panels.iter().any(|p| p.id == self.id) {
             state.panels.push(DockPanel {
@@ -95,9 +99,12 @@ impl<'open> SettingsWindow<'open> {
         let parent_frame = ctx.cumulative_pass_nr();
         let content = |ui: &mut egui::Ui| {
             let ctx = ui.ctx().clone();
-            ui.spacing_mut().item_spacing = egui::vec2(crate::theme::space::CONTROL_GAP, crate::theme::space::XS);
+            ui.spacing_mut().item_spacing = egui::vec2(crate::theme::space::CONTROL_GAP, 5.);
+            ui.spacing_mut().interact_size.y = 25.;
+            ui.visuals_mut().collapsing_header_frame = true;
             ui.spacing_mut().slider_width = 100.0;
-            ui.spacing_mut().text_edit_width = 200.0;
+            ui.spacing_mut().text_edit_width =
+                (ui.available_width() - crate::theme::dialog::LABEL_WIDTH - 22.).clamp(92., 220.);
             if let Some(size) = dock_size {
                 ui.set_min_size(size);
             }
@@ -126,7 +133,10 @@ impl<'open> SettingsWindow<'open> {
                 layers.push(out.response.layer_id);
             });
             Self::window_header(ctx, id, out, docked, dock_size);
-            if first_open && docked.is_none() {
+            if first_open {
+                ctx.data_mut(|d| d.insert_temp(id.with("measure-center"), true));
+            }
+            if (first_open || measured) && docked.is_none() && !out.response.dragged() {
                 let mut state = docks(ctx);
                 if let Some(panel) = state.panels.iter_mut().find(|panel| panel.id == id) {
                     panel.float_pos = Some(ctx.available_rect().center() - out.response.rect.size() / 2.);
@@ -159,6 +169,7 @@ impl<'open> SettingsWindow<'open> {
         );
         ctx.data_mut(|d| d.insert_temp(key, self.native.clone()));
         let mut embedded = Some(self.window);
+        let title = self.native.title.clone().unwrap_or_default();
         ctx.show_viewport_immediate(egui::ViewportId(id), self.native, |child, class| {
             if class == egui::ViewportClass::Embedded {
                 let mut window = embedded.take().unwrap();
@@ -176,18 +187,44 @@ impl<'open> SettingsWindow<'open> {
             }
             super::widgets::begin_keyboard_frame(child);
             super::widgets::prepare_submission(child);
-            egui::TopBottomPanel::top(id.with("native-menu")).show(child, |ui| {
-                ui.menu_button("面板", |ui| {
-                    for (label, side) in [("停靠到左侧", DockSide::Left), ("停靠到右侧", DockSide::Right)] {
-                        if ui.button(label).clicked() {
-                            dock_panel(ctx, id, Some(side), None);
-                            ctx.request_repaint();
-                            ui.close_menu();
-                        }
-                    }
+            let pal = crate::theme::palette_for(child);
+            egui::TopBottomPanel::top(id.with("native-menu"))
+                .frame(
+                    egui::Frame::none()
+                        .fill(pal.title_in)
+                        .inner_margin(egui::Margin::symmetric(12., 8.)),
+                )
+                .show(child, |ui| {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(3., 16.), egui::Sense::hover());
+                        ui.painter().rect_filled(r, 1.5, pal.ctx);
+                        let width = (ui.available_width() - 72.).max(30.);
+                        ui.add_sized(
+                            [width, 25.],
+                            egui::Label::new(RichText::new(&title).size(crate::theme::size::HEADING).strong())
+                                .truncate(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.menu_button("面板", |ui| {
+                                for (label, side) in [("停靠到左侧", DockSide::Left), ("停靠到右侧", DockSide::Right)]
+                                {
+                                    if ui.button(label).clicked() {
+                                        dock_panel(ctx, id, Some(side), None);
+                                        ctx.request_repaint();
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
+                        });
+                    });
                 });
-            });
-            let out = egui::CentralPanel::default().show(child, &mut contents);
+            let out = egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::none()
+                        .fill(pal.window)
+                        .inner_margin(egui::Margin::same(14.)),
+                )
+                .show(child, &mut contents);
             Some(egui::InnerResponse {
                 inner: Some(out.inner),
                 response: out.response,
@@ -223,6 +260,12 @@ impl<'open> SettingsWindow<'open> {
         button.sense = egui::Sense::hover();
         let button = button.interact(egui::Sense::click());
         let painter = ctx.layer_painter(out.response.layer_id);
+        let pal = crate::theme::palette_for(ctx);
+        let band = egui::Rect::from_min_size(
+            out.response.rect.left_top() + egui::vec2(10., header_height - 2.),
+            egui::vec2(32., 2.),
+        );
+        painter.rect_filled(band, 1., pal.ctx);
         let visuals = style.interact(&button);
         let icon_rect = button.rect.shrink(2.0).expand(visuals.expansion);
         let center = icon_rect.center();
@@ -354,14 +397,14 @@ pub(crate) fn window<'open>(ctx: &egui::Context, title: &str) -> SettingsWindow<
             .with_resizable(true)
             .with_decorations(true)
             .with_taskbar(true),
-        window: egui::Window::new(RichText::new(title).strong())
+        window: egui::Window::new(RichText::new(title).size(crate::theme::size::HEADING).strong())
             .id(id)
             .constrain(false)
             .collapsible(true)
             .resizable(true)
             .pivot(Align2::LEFT_TOP)
             .default_pos(egui::pos2(
-                ctx.screen_rect().center().x - 190.0,
+                ctx.screen_rect().center().x - crate::theme::dialog::SMALL / 2.,
                 ctx.available_rect().top().max(ctx.screen_rect().top() + 60.0),
             ))
             .default_width(crate::theme::dialog::SMALL)

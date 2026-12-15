@@ -4,63 +4,67 @@ impl Dialog {
     pub(super) fn show_fit_report(&mut self, ctx: &egui::Context, pal: &Palette, open: &mut bool) -> Action {
         let Self::FitReport(reports) = self else { unreachable!() };
         let mut action = Action::None;
-        window(ctx, "拟合报告").centered().open(open).show(ctx, |ui| {
-            egui::ScrollArea::both()
-                .max_height((ctx.available_rect().height() - 220.0).clamp(100.0, 480.0))
-                .show(ui, |ui| {
-                    for (ri, r) in reports.iter().enumerate() {
-                        ui.label(RichText::new(format!("{} · {}", r.name, r.kind)).strong());
-                        table_grid(ui, ("fit-grid", ri), &fit_param_rows(r, false), pal);
-                        ui.add_space(4.0);
-                        let mut stats = vec![
-                            ("R²".to_string(), fmt_num(r.fit.r2)),
-                            ("调整后 R²".to_string(), fmt_num(r.fit.adj_r2)),
-                        ];
-                        if let Some(pr) = r.fit.pearson_r() {
-                            stats.push(("Pearson r".into(), fmt_num(pr)));
+        window(ctx, "拟合报告")
+            .centered()
+            .default_width(crate::theme::dialog::MEDIUM)
+            .open(open)
+            .show(ctx, |ui| {
+                egui::ScrollArea::both()
+                    .max_height((ctx.available_rect().height() - 220.0).clamp(100.0, 480.0))
+                    .show(ui, |ui| {
+                        for (ri, r) in reports.iter().enumerate() {
+                            crate::theme::section(ui, &format!("{} · {}", r.name, r.kind));
+                            table_grid(ui, ("fit-grid", ri), &fit_param_rows(r, false), pal);
+                            ui.add_space(4.0);
+                            let mut stats = vec![
+                                ("R²".to_string(), fmt_num(r.fit.r2)),
+                                ("调整后 R²".to_string(), fmt_num(r.fit.adj_r2)),
+                            ];
+                            if let Some(pr) = r.fit.pearson_r() {
+                                stats.push(("Pearson r".into(), fmt_num(pr)));
+                            }
+                            stats.push(("残差平方和".into(), fmt_num(r.fit.rss)));
+                            stats.push(("数据点数 N".into(), r.fit.n.to_string()));
+                            let stats: Vec<Vec<String>> = stats.into_iter().map(|(k, v)| vec![k, v]).collect();
+                            table_grid(
+                                ui,
+                                ("fit-stats", ri),
+                                &[vec!["统计量".into(), "值".into()]]
+                                    .into_iter()
+                                    .chain(stats)
+                                    .collect::<Vec<_>>(),
+                                pal,
+                            );
+                            ui.add_space(4.0);
+                            ui.label(RichText::new("方差分析").color(pal.weak));
+                            table_grid(ui, ("fit-anova", ri), &fit_anova_rows(r), pal);
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(r.fit.equation()).monospace());
+                            ui.add_space(10.0);
                         }
-                        stats.push(("残差平方和".into(), fmt_num(r.fit.rss)));
-                        stats.push(("数据点数 N".into(), r.fit.n.to_string()));
-                        let stats: Vec<Vec<String>> = stats.into_iter().map(|(k, v)| vec![k, v]).collect();
-                        table_grid(
-                            ui,
-                            ("fit-stats", ri),
-                            &[vec!["统计量".into(), "值".into()]]
-                                .into_iter()
-                                .chain(stats)
-                                .collect::<Vec<_>>(),
-                            pal,
-                        );
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("方差分析").color(pal.weak));
-                        table_grid(ui, ("fit-anova", ri), &fit_anova_rows(r), pal);
-                        ui.add_space(4.0);
-                        ui.label(RichText::new(r.fit.equation()).monospace());
-                        ui.add_space(10.0);
+                    });
+                hint(ui, "拟合曲线和逐点残差已写入工作簿，拟合曲线加到图形中。");
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(plain("残差图")).clicked() {
+                        action = Action::ResidualPlot(reports.clone());
+                    }
+                    if ui.add(plain("残差 Q-Q")).clicked() {
+                        action = Action::ResidualQQ(reports.clone());
+                    }
+                    if ui.add(plain("置信/预测带（95%）")).clicked() {
+                        action = Action::FitBands(reports.clone());
                     }
                 });
-            hint(ui, "拟合曲线和逐点残差已写入工作簿，拟合曲线加到图形中。");
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.add(plain("残差图")).clicked() {
-                    action = Action::ResidualPlot(reports.clone());
-                }
-                if ui.add(plain("残差 Q-Q")).clicked() {
-                    action = Action::ResidualQQ(reports.clone());
-                }
-                if ui.add(plain("置信/预测带（95%）")).clicked() {
-                    action = Action::FitBands(reports.clone());
+                let text = fit_text(reports);
+                let rows = text_rows(&text);
+                let result = result_actions(ui, "拟合结果", &rows, fit_markdown(reports), text);
+                if !matches!(result, Action::None) {
+                    action = result;
                 }
             });
-            let text = fit_text(reports);
-            let rows = text_rows(&text);
-            let result = result_actions(ui, "拟合结果", &rows, fit_markdown(reports), text);
-            if !matches!(result, Action::None) {
-                action = result;
-            }
-        });
         action
     }
 }

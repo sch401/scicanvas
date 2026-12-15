@@ -5,9 +5,9 @@
 [![Windows CI](https://github.com/sch401/scicanvas/actions/workflows/ci.yml/badge.svg)](https://github.com/sch401/scicanvas/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#许可证)
 
-从工作表导入数据，完成拟合、统计和科研绘图，再将结果保存为项目或导出为图片、矢量图和报告。SciCanvas 提供独立文档窗口、选项卡式功能区、图型预览和撤销重做，支持浅色与深色界面。
+从工作表导入数据，完成拟合、统计和科研绘图，再将结果保存为项目或导出为图片、矢量图和报告。SciCanvas 提供独立文档窗口、选项卡式功能区、图型预览和撤销重做，支持浅色与深色界面。工作表和图形在初始布局中并排显示。可以拖动窗口自由排列，或将设置面板停靠在两侧。
 
-当前为 **0.2.0**，开发和验收平台为 **Windows x64**。日常使用无需安装 Python，也无需连接云服务。
+当前为 **0.2.1**，开发和验收平台为 **Windows x64**。日常使用无需安装 Python，也无需连接云服务。
 
 [快速上手](#快速上手) · [构建运行](#构建运行) · [示例项目](samples/README.md) · [功能进度](docs/parity/PARITY.md) · [反馈问题](https://github.com/sch401/scicanvas/issues)
 

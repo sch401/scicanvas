@@ -1,5 +1,5 @@
 //! 确认框独立于可停靠设置面板，始终居中并阻挡背后指针。
-use eframe::egui::{self, Color32, Id, RichText};
+use eframe::egui::{self, Color32, Id};
 
 pub(crate) fn backdrop(ctx: &egui::Context) -> Color32 {
     crate::theme::palette_for(ctx).scrim(if ctx.style().visuals.dark_mode { 120 } else { 70 })
@@ -8,7 +8,7 @@ pub(crate) fn backdrop(ctx: &egui::Context) -> Color32 {
 pub(crate) fn modal<R>(ctx: &egui::Context, title: &str, contents: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
     let id = Id::new(("scicanvas-modal", title));
     let caption = crate::chrome::caption(ctx);
-    let frame = egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(14.));
+    let frame = egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(18.));
     let out = egui::Modal::new(id)
         .frame(frame)
         .backdrop_color(backdrop(ctx))
@@ -17,7 +17,7 @@ pub(crate) fn modal<R>(ctx: &egui::Context, title: &str, contents: impl FnOnce(&
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("keyboard-modal-layer"), (frame, ui.layer_id())));
             ui.set_min_width(320.);
             ui.set_max_width(460.);
-            ui.heading(RichText::new(title).strong());
+            crate::theme::section(ui, title);
             ui.add_space(6.);
             let result = contents(ui);
             if let Some(caption) = caption {

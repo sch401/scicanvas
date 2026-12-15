@@ -223,140 +223,136 @@ impl Dialog {
             unreachable!()
         };
         let mut action = Action::None;
-        window(ctx, "非线性拟合").centered().open(open).show(ctx, |ui| {
-            data_hint(ui);
-            model_picker(ui, model);
-            parameter_hint(ui, *model, pal);
-            if matches!(
-                *model,
-                Model::CompetitiveInhibition | Model::NoncompetitiveInhibition | Model::UncompetitiveInhibition
-            ) && limits.get(3).is_none_or(|limit| !limit.0)
-            {
-                ui.colored_label(pal.warn, "I 为抑制剂浓度，需要固定；请用全局拟合同时拟合多个固定浓度。");
-            }
-            if let Some(target) = target {
-                ui.label(format!(
-                    "更新工作簿“{}”的结果列 {}",
-                    project.name_of(target.report.book_id).unwrap_or("已删除的工作簿"),
-                    target.report.curve.1
-                ));
-                ui.label("初始值（留空为自动估计）");
-                ui.text_edit_singleline(initial);
-            }
-            ui.add_space(4.0);
-            limits.resize(model.params().len(), (false, 0.0, false, 0.0, false, 1.0));
-            let mut table: Vec<_> = limits
-                .iter()
-                .map(
-                    |&(fix, fv, has_lo, lo, has_hi, hi)| scicanvas_core::nlfit::ParamLimits {
-                        fixed: fix.then_some(fv),
-                        lower: (has_lo && !fix).then_some(lo),
-                        upper: (has_hi && !fix).then_some(hi),
-                    },
-                )
-                .collect();
-            egui::ScrollArea::both().max_height(250.).show(ui, |ui| {
-                parameter_table(ui, "builtin-fit-parameters", model.params(), &mut table)
-            });
-            for (raw, limit) in limits.iter_mut().zip(table) {
-                raw.0 = limit.fixed.is_some();
-                raw.1 = limit.fixed.unwrap_or(raw.1);
-                raw.2 = limit.lower.is_some();
-                raw.3 = limit.lower.unwrap_or(raw.3);
-                raw.4 = limit.upper.is_some();
-                raw.5 = limit.upper.unwrap_or(raw.5);
-            }
-            ui.add_space(4.0);
-            ui.label(RichText::new("线性约束").color(pal.weak));
-            multiline_editor(
-                ui,
-                egui::TextEdit::multiline(constraints)
-                    .desired_rows(2)
-                    .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace)
-                    .hint_text(CONSTRAINT_HINT),
-            );
-            weighted_checkbox(
-                ui,
-                weighted,
-                "按 Y 误差加权（1/σ²）",
-                ctx.data(|d| d.get_temp::<bool>(egui::Id::new("analysis-errors-available")))
-                    .unwrap_or(false),
-            );
-            if target.is_none() && ui.button("自定义函数…").clicked() {
-                action = Action::OpenCustomNlFit;
-            }
-            let held: Vec<_> = model
-                .params()
-                .iter()
-                .zip(limits.iter())
-                .map(
-                    |(_, &(fix, fv, has_lo, lo, has_hi, hi))| scicanvas_core::nlfit::ParamLimits {
-                        fixed: fix.then_some(fv),
-                        lower: (has_lo && !fix).then_some(lo),
-                        upper: (has_hi && !fix).then_some(hi),
-                    },
-                )
-                .collect();
-            let valid = parameter_bounds(&held)
-                .and_then(|_| scicanvas_core::nlfit::parse_constraints(*model, constraints).map(|_| ()))
-                .and_then(|_| {
-                    if target.is_some() && !initial.trim().is_empty() {
-                        let values = initial
-                            .split([',', '，'])
-                            .map(|v| v.trim().parse::<f64>())
-                            .collect::<Result<Vec<_>, _>>();
-                        if !values.is_ok_and(|v| v.len() == model.params().len() && v.iter().all(|x| x.is_finite())) {
-                            return Err("初值数量应与参数一致，且均为有限数".into());
-                        }
-                    }
-                    Ok(())
-                });
-            if let Err(error) = &valid {
-                field_error(ui, error);
-            }
-            let (ok, cancel) = buttons(ui, "拟合", valid);
-            if ok && !matches!(action, Action::OpenCustomNlFit) {
-                action = if let Some(target) = target {
-                    let values = if initial.trim().is_empty() {
-                        Ok(None)
-                    } else {
-                        initial
-                            .split([',', '，'])
-                            .map(|v| {
-                                v.trim()
-                                    .parse::<f64>()
-                                    .map_err(|_| "初始值应为逗号分隔的有限数".to_string())
-                            })
-                            .collect::<Result<Vec<_>, _>>()
-                            .map(Some)
-                    };
-                    Action::Refit(
-                        Box::new(FitEditTarget {
-                            report: target.report.clone(),
-                            before: target.before.clone(),
-                        }),
-                        values
-                            .and_then(|values| {
-                                target.recipe(
-                                    scicanvas_core::ops::FitMethod::Builtin(*model),
-                                    values,
-                                    held,
-                                    constraints.clone(),
-                                )
-                            })
-                            .map(|mut recipe| {
-                                recipe.weight = scicanvas_core::ops::FitWeight::from_y_error(*weighted);
-                                recipe
-                            }),
+        window(ctx, "非线性拟合")
+            .centered()
+            .default_width(552.)
+            .open(open)
+            .show(ctx, |ui| {
+                data_hint(ui);
+                model_picker(ui, model);
+                parameter_hint(ui, *model, pal);
+                if matches!(
+                    *model,
+                    Model::CompetitiveInhibition | Model::NoncompetitiveInhibition | Model::UncompetitiveInhibition
+                ) && limits.get(3).is_none_or(|limit| !limit.0)
+                {
+                    ui.colored_label(pal.warn, "I 为抑制剂浓度，需要固定；请用全局拟合同时拟合多个固定浓度。");
+                }
+                if let Some(target) = target {
+                    ui.label(format!(
+                        "更新工作簿“{}”的结果列 {}",
+                        project.name_of(target.report.book_id).unwrap_or("已删除的工作簿"),
+                        target.report.curve.1
+                    ));
+                    ui.label("初始值（留空为自动估计）");
+                    ui.text_edit_singleline(initial);
+                }
+                ui.add_space(4.0);
+                limits.resize(model.params().len(), (false, 0.0, false, 0.0, false, 1.0));
+                let mut table: Vec<_> = limits
+                    .iter()
+                    .map(
+                        |&(fix, fv, has_lo, lo, has_hi, hi)| scicanvas_core::nlfit::ParamLimits {
+                            fixed: fix.then_some(fv),
+                            lower: (has_lo && !fix).then_some(lo),
+                            upper: (has_hi && !fix).then_some(hi),
+                        },
                     )
-                } else {
-                    Action::NlFit(*model, held, constraints.clone(), *weighted)
-                };
-            } else if cancel && !matches!(action, Action::OpenCustomNlFit) {
-                action = Action::Close;
-            }
-        });
+                    .collect();
+                egui::ScrollArea::both().max_height(250.).show(ui, |ui| {
+                    parameter_table(ui, "builtin-fit-parameters", model.params(), &mut table)
+                });
+                for (raw, limit) in limits.iter_mut().zip(&table) {
+                    raw.0 = limit.fixed.is_some();
+                    raw.1 = limit.fixed.unwrap_or(raw.1);
+                    raw.2 = limit.lower.is_some();
+                    raw.3 = limit.lower.unwrap_or(raw.3);
+                    raw.4 = limit.upper.is_some();
+                    raw.5 = limit.upper.unwrap_or(raw.5);
+                }
+                ui.add_space(4.0);
+                ui.label(RichText::new("线性约束").color(pal.weak));
+                multiline_editor(
+                    ui,
+                    egui::TextEdit::multiline(constraints)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Monospace)
+                        .hint_text(CONSTRAINT_HINT),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    weighted_checkbox(
+                        ui,
+                        weighted,
+                        "按 Y 误差加权（1/σ²）",
+                        ctx.data(|d| d.get_temp::<bool>(egui::Id::new("analysis-errors-available")))
+                            .unwrap_or(false),
+                    );
+                    if target.is_none() && ui.button("自定义函数…").clicked() {
+                        action = Action::OpenCustomNlFit;
+                    }
+                });
+                let held = table;
+                let valid = parameter_bounds(&held)
+                    .and_then(|_| scicanvas_core::nlfit::parse_constraints(*model, constraints).map(|_| ()))
+                    .and_then(|_| {
+                        if target.is_some() && !initial.trim().is_empty() {
+                            let values = initial
+                                .split([',', '，'])
+                                .map(|v| v.trim().parse::<f64>())
+                                .collect::<Result<Vec<_>, _>>();
+                            if !values.is_ok_and(|v| v.len() == model.params().len() && v.iter().all(|x| x.is_finite()))
+                            {
+                                return Err("初值数量应与参数一致，且均为有限数".into());
+                            }
+                        }
+                        Ok(())
+                    });
+                if let Err(error) = &valid {
+                    field_error(ui, error);
+                }
+                let (ok, cancel) = buttons(ui, "拟合", valid);
+                if ok && !matches!(action, Action::OpenCustomNlFit) {
+                    action = if let Some(target) = target {
+                        let values = if initial.trim().is_empty() {
+                            Ok(None)
+                        } else {
+                            initial
+                                .split([',', '，'])
+                                .map(|v| {
+                                    v.trim()
+                                        .parse::<f64>()
+                                        .map_err(|_| "初始值应为逗号分隔的有限数".to_string())
+                                })
+                                .collect::<Result<Vec<_>, _>>()
+                                .map(Some)
+                        };
+                        Action::Refit(
+                            Box::new(FitEditTarget {
+                                report: target.report.clone(),
+                                before: target.before.clone(),
+                            }),
+                            values
+                                .and_then(|values| {
+                                    target.recipe(
+                                        scicanvas_core::ops::FitMethod::Builtin(*model),
+                                        values,
+                                        held,
+                                        constraints.clone(),
+                                    )
+                                })
+                                .map(|mut recipe| {
+                                    recipe.weight = scicanvas_core::ops::FitWeight::from_y_error(*weighted);
+                                    recipe
+                                }),
+                        )
+                    } else {
+                        Action::NlFit(*model, held, constraints.clone(), *weighted)
+                    };
+                } else if cancel && !matches!(action, Action::OpenCustomNlFit) {
+                    action = Action::Close;
+                }
+            });
         action
     }
 
@@ -370,125 +366,143 @@ impl Dialog {
         let Self::CustomNlFit(edit) = self else { unreachable!() };
         edit.sync_saved(&project.fit_functions);
         let mut action = Action::None;
-        window(ctx, "自定义非线性拟合").centered().open(open).show(ctx, |ui| {
-            data_hint(ui);
-            if edit.target.is_none() {
-                edit.library_picker(ui, project);
-            }
+        window(ctx, "自定义非线性拟合")
+            .centered()
+            .default_width(520.)
+            .open(open)
+            .show(ctx, |ui| {
+                // 长参数表在面板内独立滚动，底部操作始终可见。
+                let body = (ui.clip_rect().height() - 76.).max(120.);
+                let valid = egui::ScrollArea::vertical()
+                    .id_salt("custom-fit-content")
+                    .max_height(body)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        data_hint(ui);
+                        if edit.target.is_none() {
+                            edit.library_picker(ui, project);
+                        }
 
-            hint(ui, "表达式使用 x 和参数名。");
-            if let Some(target) = &edit.target {
-                ui.label(format!(
-                    "更新工作簿“{}”的结果列 {}",
-                    project.name_of(target.report.book_id).unwrap_or("已删除的工作簿"),
-                    target.report.curve.1
-                ));
-            }
-            form(ui, "custom-fit-form", |f| {
-                f.row("函数名", |ui| {
-                    ui.text_edit_singleline(&mut edit.name);
-                });
-                f.row("表达式", |ui| {
-                    multiline_editor(
-                        ui,
-                        egui::TextEdit::multiline(&mut edit.formula)
-                            .desired_rows(2)
-                            .font(egui::TextStyle::Monospace)
-                            .hint_text("y = a*exp(-b*x)+c"),
-                    );
-                });
-                f.row("参数名", |ui| {
-                    ui.text_edit_singleline(&mut edit.parameters);
-                });
-                f.row("初始值", |ui| {
-                    ui.text_edit_singleline(&mut edit.initial);
-                });
-                f.row("线性约束", |ui| {
-                    multiline_editor(
-                        ui,
-                        egui::TextEdit::multiline(&mut edit.constraints)
-                            .desired_rows(2)
-                            .hint_text(CONSTRAINT_HINT),
-                    );
-                });
-            });
-            edit.show_limits(ui);
-            weighted_checkbox(
-                ui,
-                &mut edit.weighted,
-                "按 Y 误差加权（1/σ²）",
-                ctx.data(|d| d.get_temp::<bool>(egui::Id::new("analysis-errors-available")))
-                    .unwrap_or(false),
-            );
-            if edit.target.is_none() {
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button("保存函数")
-                        .on_hover_text("保存到当前项目函数库，随项目文件保存")
-                        .clicked()
-                    {
-                        action = Action::CustomFitLibrary(Box::new(CustomFitAction::Save {
-                            before: edit.before.clone(),
-                            definition: edit.definition(),
-                        }));
-                    }
-                    if ui.button("载入文件…").clicked() {
-                        action = Action::CustomFitLibrary(Box::new(CustomFitAction::LoadFile));
-                    }
-                    if ui.button("导出函数…").clicked() {
-                        action = Action::CustomFitLibrary(Box::new(CustomFitAction::Export(edit.definition())));
-                    }
-                });
-            }
-            let valid = edit.definition().and_then(|definition| {
-                let names = definition.parameters.iter().map(String::as_str).collect::<Vec<_>>();
-                parameter_bounds(&edit.limits).and_then(|_| {
-                    scicanvas_core::nlfit::parse_constraints_for_names(&names, &edit.constraints).map(|_| ())
-                })
-            });
-            if let Err(error) = &valid {
-                field_error(ui, error);
-            }
-            let (ok, cancel) = buttons(ui, "拟合", valid);
-            if ok {
-                if let Some(target) = &edit.target {
-                    let recipe = edit.definition().and_then(|definition| {
-                        target
-                            .recipe(
-                                scicanvas_core::ops::FitMethod::Custom {
-                                    name: definition.name,
-                                    formula: definition.formula,
-                                    parameters: definition.parameters,
-                                },
-                                Some(definition.initial),
-                                effective_limits(&edit.limits),
-                                edit.constraints.clone(),
-                            )
-                            .map(|mut recipe| {
-                                recipe.weight = scicanvas_core::ops::FitWeight::from_y_error(edit.weighted);
-                                recipe
+                        hint(ui, "表达式使用 x 和参数名。");
+                        if let Some(target) = &edit.target {
+                            ui.label(format!(
+                                "更新工作簿“{}”的结果列 {}",
+                                project.name_of(target.report.book_id).unwrap_or("已删除的工作簿"),
+                                target.report.curve.1
+                            ));
+                        }
+                        form(ui, "custom-fit-form", |f| {
+                            f.row("函数名", |ui| {
+                                ui.text_edit_singleline(&mut edit.name);
+                            });
+                            f.row("表达式", |ui| {
+                                multiline_editor(
+                                    ui,
+                                    egui::TextEdit::multiline(&mut edit.formula)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(2)
+                                        .font(egui::TextStyle::Monospace)
+                                        .hint_text("y = a*exp(-b*x)+c"),
+                                );
+                            });
+                            f.row("参数名", |ui| {
+                                ui.text_edit_singleline(&mut edit.parameters);
+                            });
+                            f.row("初始值", |ui| {
+                                ui.text_edit_singleline(&mut edit.initial);
+                            });
+                            f.row("线性约束", |ui| {
+                                multiline_editor(
+                                    ui,
+                                    egui::TextEdit::multiline(&mut edit.constraints)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(2)
+                                        .hint_text(CONSTRAINT_HINT),
+                                );
+                            });
+                        });
+                        edit.show_limits(ui);
+                        weighted_checkbox(
+                            ui,
+                            &mut edit.weighted,
+                            "按 Y 误差加权（1/σ²）",
+                            ctx.data(|d| d.get_temp::<bool>(egui::Id::new("analysis-errors-available")))
+                                .unwrap_or(false),
+                        );
+                        if edit.target.is_none() {
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .button("保存函数")
+                                    .on_hover_text("保存到当前项目函数库，随项目文件保存")
+                                    .clicked()
+                                {
+                                    action = Action::CustomFitLibrary(Box::new(CustomFitAction::Save {
+                                        before: edit.before.clone(),
+                                        definition: edit.definition(),
+                                    }));
+                                }
+                                if ui.button("载入文件…").clicked() {
+                                    action = Action::CustomFitLibrary(Box::new(CustomFitAction::LoadFile));
+                                }
+                                if ui.button("导出函数…").clicked() {
+                                    action =
+                                        Action::CustomFitLibrary(Box::new(CustomFitAction::Export(edit.definition())));
+                                }
+                            });
+                        }
+                        let valid = edit.definition().and_then(|definition| {
+                            let names = definition.parameters.iter().map(String::as_str).collect::<Vec<_>>();
+                            parameter_bounds(&edit.limits).and_then(|_| {
+                                scicanvas_core::nlfit::parse_constraints_for_names(&names, &edit.constraints)
+                                    .map(|_| ())
                             })
-                    });
-                    action = Action::Refit(
-                        Box::new(FitEditTarget {
-                            report: target.report.clone(),
-                            before: target.before.clone(),
-                        }),
-                        recipe,
-                    );
-                } else {
-                    action = Action::CustomNlFit {
-                        name: edit.name.clone(),
-                        formula: edit.formula.clone(),
-                        parameters: edit.parameters.clone(),
-                        initial: edit.initial.clone(),
-                        constraints: edit.constraints.clone(),
-                    };
+                        });
+                        if let Err(error) = &valid {
+                            field_error(ui, error);
+                        }
+                        valid
+                    })
+                    .inner;
+                let (ok, cancel) = buttons(ui, "拟合", valid);
+                if ok {
+                    if let Some(target) = &edit.target {
+                        let recipe = edit.definition().and_then(|definition| {
+                            target
+                                .recipe(
+                                    scicanvas_core::ops::FitMethod::Custom {
+                                        name: definition.name,
+                                        formula: definition.formula,
+                                        parameters: definition.parameters,
+                                    },
+                                    Some(definition.initial),
+                                    effective_limits(&edit.limits),
+                                    edit.constraints.clone(),
+                                )
+                                .map(|mut recipe| {
+                                    recipe.weight = scicanvas_core::ops::FitWeight::from_y_error(edit.weighted);
+                                    recipe
+                                })
+                        });
+                        action = Action::Refit(
+                            Box::new(FitEditTarget {
+                                report: target.report.clone(),
+                                before: target.before.clone(),
+                            }),
+                            recipe,
+                        );
+                    } else {
+                        action = Action::CustomNlFit {
+                            name: edit.name.clone(),
+                            formula: edit.formula.clone(),
+                            parameters: edit.parameters.clone(),
+                            initial: edit.initial.clone(),
+                            constraints: edit.constraints.clone(),
+                        };
+                    }
+                } else if cancel {
+                    action = Action::Close;
                 }
-            } else if cancel {
-                action = Action::Close;
-            }
-        });
+            });
         action
     }
 }
@@ -521,12 +535,17 @@ fn model_picker(ui: &mut egui::Ui, model: &mut Model) {
     egui::Grid::new("nlfit-models")
         .num_columns(2)
         .max_col_width((ui.available_width() - 120.0).max(100.0))
-        .spacing([12.0, 6.0])
+        .spacing([12.0, 4.0])
         .show(ui, |ui| {
             let category = model.category();
             for m in Model::ALL.into_iter().filter(|m| m.category() == category) {
                 ui.radio_value(model, m, m.name());
-                ui.add(egui::Label::new(RichText::new(m.formula()).monospace()).wrap());
+                let pal = crate::theme::palette_for(ui.ctx());
+                let formula = RichText::new(m.formula())
+                    .monospace()
+                    .size(crate::theme::size::MONO_SMALL)
+                    .color(if m == *model { pal.accent } else { pal.weak });
+                ui.add(egui::Label::new(formula).wrap());
                 ui.end_row();
             }
         });

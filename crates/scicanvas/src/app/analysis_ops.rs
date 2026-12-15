@@ -1123,7 +1123,7 @@ impl SciApp {
                 self.status_ok(format!(
                     "单因素方差分析：F = {}，p = {}",
                     round_sig(result.f, 4),
-                    round_sig(result.p, 4)
+                    scicanvas_core::fmt_num(round_sig(result.p, 4))
                 ));
                 let tukey = scicanvas_core::stats::tukey_hsd(&result, 0.95);
                 self.dialog = Some(Dialog::Anova { result, names, tukey });
@@ -1213,7 +1213,7 @@ impl SciApp {
                     "{}：t = {}，p = {}",
                     kind.label(),
                     round_sig(result.t, 4),
-                    round_sig(result.p, 4)
+                    scicanvas_core::fmt_num(round_sig(result.p, 4))
                 ));
                 self.dialog = Some(Dialog::TTestReport { result, names });
             }

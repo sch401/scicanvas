@@ -185,12 +185,39 @@ impl SciApp {
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let stats = self.stats_text();
+        let mut stats = self.stats_text();
+        if stats.is_empty() {
+            if let Some(id) = self.active {
+                if let Some(book) = self.project.book(id) {
+                    stats = format!("{} 行   ×   {} 列", book.nrows(), book.columns.len());
+                } else if let Some(graph) = self.project.graph(id) {
+                    let page = &graph.page;
+                    if let Some(layer) = page.layers().get(self.layer_index(id)) {
+                        stats = format!(
+                            "{}    ·    {} 个图层    ·    {:.0} × {:.0} mm",
+                            layer.plot_type.label(),
+                            page.layers().len(),
+                            page.width_mm,
+                            page.height_mm
+                        );
+                    }
+                } else if let Some(note) = self.project.note(id) {
+                    stats = format!("Note    ·    {} 字符", note.text.chars().count());
+                }
+            }
+        }
         ui.horizontal(|ui| {
-            self.status_feedback(ui);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(stats).monospace().weak());
-            });
+            let width = ui.available_width();
+            let room = if stats.is_empty() { 0. } else { (width * 0.5).min(570.) };
+            self.status_feedback(ui, width - room);
+            if room > 0. {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(stats).size(theme::size::COMPACT).color(self.pal.weak))
+                            .truncate(),
+                    );
+                });
+            }
         });
     }
 
@@ -519,13 +546,15 @@ impl SciApp {
                     round_sig(y, 4)
                 ),
             };
-            ui.painter().text(
-                rect.right_bottom() + egui::vec2(-8.0, -6.0),
-                egui::Align2::RIGHT_BOTTOM,
-                text,
-                egui::FontId::proportional(crate::theme::size::LABEL),
-                plot::PAGE_HINT,
-            );
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(text, egui::FontId::proportional(theme::size::COMPACT), self.pal.ink);
+            let size = galley.size() + egui::vec2(16., 8.);
+            let bounds = egui::Rect::from_min_size(rect.right_bottom() - size - egui::vec2(8., 6.), size);
+            ui.painter()
+                .rect(bounds, 6., self.pal.window, egui::Stroke::new(1.0_f32, self.pal.line));
+            ui.painter()
+                .galley(bounds.min + egui::vec2(8., 4.), galley, self.pal.ink);
         }
 
         let (act, remove, object_action) =
@@ -777,7 +806,15 @@ impl SciApp {
             .id(egui::Id::new("scicanvas-about"))
             .open(&mut self.show_about)
             .show(ctx, |ui| {
-                ui.label(format!("版本：{}", env!("CARGO_PKG_VERSION")));
+                ui.horizontal(|ui| {
+                    let (icon, _) = ui.allocate_exact_size(egui::vec2(42., 42.), egui::Sense::hover());
+                    theme::brand_mark(ui.painter(), icon, &self.pal);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("SciCanvas").size(theme::size::TITLE).strong());
+                        ui.label(format!("版本：{}", env!("CARGO_PKG_VERSION")));
+                    });
+                });
+                ui.separator();
                 ui.label(format!("提交：{}", env!("SCICANVAS_COMMIT")));
                 ui.label(format!("图形后端：{}", self.renderer_info));
             });

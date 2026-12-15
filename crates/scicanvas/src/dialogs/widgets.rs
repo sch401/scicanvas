@@ -9,7 +9,7 @@ pub(crate) fn edit_group(response: &egui::Response, group: &mut Option<egui::Id>
 }
 
 /// 对话框按钮的统一尺寸。
-pub(crate) const BUTTON: egui::Vec2 = egui::vec2(84.0, 28.0);
+pub(crate) const BUTTON: egui::Vec2 = egui::vec2(84.0, 30.0);
 
 /// 让接下来 `n` 个统一尺寸的按钮在这一行里居中。
 pub(crate) fn center_buttons(ui: &mut egui::Ui, n: usize) {
@@ -23,12 +23,14 @@ pub(crate) fn primary(ui: &egui::Ui, text: &str) -> egui::Button<'static> {
     let pal = crate::theme::palette_for(ui.ctx());
     egui::Button::new(RichText::new(text).color(pal.on_accent).strong())
         .fill(pal.accent_fill)
+        .stroke(egui::Stroke::NONE)
+        .rounding(6.)
         .min_size(BUTTON)
 }
 
 /// 普通按钮。
 pub(crate) fn plain(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
-    egui::Button::new(text).min_size(BUTTON)
+    egui::Button::new(text).rounding(6.).min_size(BUTTON)
 }
 
 #[derive(Clone, Copy)]
@@ -53,7 +55,7 @@ pub(crate) fn actions(
     let pal = crate::theme::palette_for(ui.ctx());
     let mut selected = None;
 
-    ui.add_space(crate::theme::space::M);
+    ui.add_space(crate::theme::space::S);
     ui.separator();
     ui.add_space(crate::theme::space::XS);
     let widths: Vec<_> = items
@@ -159,7 +161,21 @@ pub(super) fn data_hint(ui: &mut egui::Ui) {
         .data(|data| data.get_temp::<Option<String>>(egui::Id::new("analysis-data-caption")))
         .flatten();
     if let Some(caption) = caption {
-        ui.weak(caption);
+        let pal = crate::theme::palette_for(ui.ctx());
+        egui::Frame::none()
+            .fill(pal.soft)
+            .rounding(6.)
+            .inner_margin(egui::Margin::symmetric(9., 5.))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.add(crate::icons::icon("book", pal.dark).fit_to_exact_size(egui::vec2(16., 16.)));
+                    ui.add(
+                        egui::Label::new(RichText::new(caption).size(crate::theme::size::COMPACT).color(pal.ctx))
+                            .truncate(),
+                    );
+                });
+            });
     }
 }
 
@@ -231,9 +247,11 @@ impl Form<'_> {
                 ))
                 .layout(egui::Layout::top_down(egui::Align::RIGHT)),
         );
+        let pal = crate::theme::palette_for(label.ctx());
+        label.visuals_mut().override_text_color = Some(pal.weak);
         let response = label.add_sized(
             egui::vec2(crate::theme::dialog::LABEL_WIDTH, self.ui.spacing().interact_size.y),
-            egui::Label::new(text).wrap().halign(egui::Align::RIGHT),
+            egui::Label::new(text).wrap().halign(egui::Align::LEFT),
         );
         self.label_bottom = label.min_rect().bottom();
         response
@@ -258,7 +276,7 @@ impl Form<'_> {
                     background,
                     egui::Shape::rect_filled(
                         rect.expand2(egui::vec2(0., crate::theme::space::S / 2.)),
-                        2.,
+                        5.,
                         self.ui.visuals().faint_bg_color,
                     ),
                 );
@@ -455,51 +473,59 @@ pub(crate) fn parameter_table(
     names: &[&str],
     limits: &mut [scicanvas_core::nlfit::ParamLimits],
 ) {
-    egui::Grid::new(id).striped(true).num_columns(4).show(ui, |ui| {
-        for label in ["参数", "固定", "下限", "上限"] {
-            ui.label(label);
-        }
-        ui.end_row();
-        for (name, limit) in names.iter().zip(limits) {
-            ui.label(*name);
-            let mut fixed = limit.fixed.is_some();
-            for (column, field) in [&mut limit.fixed, &mut limit.lower, &mut limit.upper]
-                .into_iter()
-                .enumerate()
-            {
-                ui.add_enabled_ui(column == 0 || !fixed, |ui| {
-                    let key = ui.id().with((id, name, column));
-                    let mut value = field.unwrap_or_else(|| ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(0.));
-                    let mut on = field.is_some();
-                    let response = ui.checkbox(&mut on, "");
-                    #[cfg(test)]
-                    ui.ctx().data_mut(|d| {
-                        d.insert_temp(egui::Id::new(("parameter-toggle", id, *name, column)), response.rect)
-                    });
-                    let _ = response;
-                    let step = numeric_step(value);
-                    ui.add_enabled(
-                        on,
-                        egui::DragValue::new(&mut value)
-                            .speed(step)
-                            .custom_formatter(|value, _| {
-                                if value != 0. && (value.abs() < 0.001 || value.abs() >= 1e6) {
-                                    format!("{value:.3e}")
-                                } else {
-                                    scicanvas_core::fmt_num(value)
-                                }
-                            }),
-                    );
-                    ui.data_mut(|d| d.insert_temp(key, value));
-                    if column == 0 {
-                        fixed = on;
-                    }
-                    *field = (on && (column == 0 || !fixed)).then_some(value);
-                });
+    egui::Grid::new(id)
+        .striped(true)
+        .num_columns(4)
+        .spacing([16., 4.])
+        .show(ui, |ui| {
+            for label in ["参数", "固定", "下限", "上限"] {
+                ui.label(
+                    RichText::new(label)
+                        .color(crate::theme::palette_for(ui.ctx()).accent)
+                        .strong(),
+                );
             }
             ui.end_row();
-        }
-    });
+            for (name, limit) in names.iter().zip(limits) {
+                ui.label(*name);
+                let mut fixed = limit.fixed.is_some();
+                for (column, field) in [&mut limit.fixed, &mut limit.lower, &mut limit.upper]
+                    .into_iter()
+                    .enumerate()
+                {
+                    ui.add_enabled_ui(column == 0 || !fixed, |ui| {
+                        let key = ui.id().with((id, name, column));
+                        let mut value = field.unwrap_or_else(|| ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(0.));
+                        let mut on = field.is_some();
+                        let response = ui.checkbox(&mut on, "");
+                        #[cfg(test)]
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(egui::Id::new(("parameter-toggle", id, *name, column)), response.rect)
+                        });
+                        let _ = response;
+                        let step = numeric_step(value);
+                        ui.add_enabled(
+                            on,
+                            egui::DragValue::new(&mut value)
+                                .speed(step)
+                                .custom_formatter(|value, _| {
+                                    if value != 0. && (value.abs() < 0.001 || value.abs() >= 1e6) {
+                                        format!("{value:.3e}")
+                                    } else {
+                                        scicanvas_core::fmt_num(value)
+                                    }
+                                }),
+                        );
+                        ui.data_mut(|d| d.insert_temp(key, value));
+                        if column == 0 {
+                            fixed = on;
+                        }
+                        *field = (on && (column == 0 || !fixed)).then_some(value);
+                    });
+                }
+                ui.end_row();
+            }
+        });
 }
 pub(crate) fn weighted_checkbox(ui: &mut egui::Ui, weighted: &mut bool, label: &str, available: bool) {
     if !available {

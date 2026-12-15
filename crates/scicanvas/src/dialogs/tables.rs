@@ -34,12 +34,12 @@ pub(super) fn table_grid(ui: &mut egui::Ui, id: impl std::hash::Hash, rows: &[Ve
     egui::Grid::new(id)
         .striped(true)
         .num_columns(rows.first().map_or(1, Vec::len))
-        .spacing([20.0, 4.0])
+        .spacing([18.0, 6.0])
         .show(ui, |ui| {
             for (ri, row) in rows.iter().enumerate() {
                 for (ci, cell) in row.iter().enumerate() {
                     if ri == 0 {
-                        ui.label(RichText::new(cell).color(pal.weak));
+                        ui.label(RichText::new(cell).strong().color(pal.accent));
                     } else if ci == 0 {
                         ui.label(cell);
                     } else {

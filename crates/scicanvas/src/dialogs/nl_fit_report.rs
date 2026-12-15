@@ -41,8 +41,8 @@ impl Dialog {
                                 .small()
                                 .color(pal.weak),
                             );
-                            ui.label(RichText::new(format!("{} · {}", r.name, f.model.name())).strong());
-                            ui.label(RichText::new(f.model.formula()).monospace().small());
+                            crate::theme::section(ui, &format!("{} · {}", r.name, f.model.name()));
+                            ui.label(RichText::new(f.model.formula()).monospace().color(pal.weak));
                             for c in &f.constraints {
                                 ui.label(RichText::new(format!("约束：{c}")).small().color(pal.weak));
                             }

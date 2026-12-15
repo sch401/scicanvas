@@ -6,42 +6,44 @@ impl Dialog {
             unreachable!()
         };
         let mut action = Action::None;
-        window(ctx, "相关系数").centered().open(open).show(ctx, |ui| {
-            egui::ScrollArea::both().max_height(420.0).show(ui, |ui| {
-                egui::Grid::new("corr-grid")
-                    .striped(true)
-                    .num_columns(9)
-                    .spacing([14.0, 4.0])
-                    .show(ui, |ui| {
-                        for h in correlation_header() {
-                            ui.label(RichText::new(h).color(pal.weak));
-                        }
-                        ui.end_row();
-                        for row in correlation_rows(pairs) {
-                            for (i, cell) in row.iter().enumerate() {
-                                if i < 2 {
-                                    ui.label(cell);
-                                } else {
-                                    ui.label(RichText::new(cell).monospace());
-                                }
+        window(ctx, "相关系数")
+            .centered()
+            .default_width(crate::theme::dialog::LARGE)
+            .open(open)
+            .show(ctx, |ui| {
+                egui::ScrollArea::both().max_height(420.0).show(ui, |ui| {
+                    egui::Grid::new("corr-grid")
+                        .striped(true)
+                        .num_columns(9)
+                        .spacing([14.0, 4.0])
+                        .show(ui, |ui| {
+                            for h in correlation_header() {
+                                ui.label(RichText::new(h).strong().color(pal.accent));
                             }
                             ui.end_row();
-                        }
-                    });
+                            for row in correlation_rows(pairs) {
+                                for (i, cell) in row.iter().enumerate() {
+                                    if i < 2 {
+                                        ui.label(cell);
+                                    } else {
+                                        ui.label(RichText::new(cell).monospace());
+                                    }
+                                }
+                                ui.end_row();
+                            }
+                        });
+                });
+                ui.label(
+                    RichText::new("p 值为双侧，只用两列都有数值的行。")
+                        .small()
+                        .color(pal.weak),
+                );
+
+                let mut rows = vec![correlation_header().map(String::from).to_vec()];
+                rows.extend(correlation_rows(pairs));
+                let text = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+                action = result_actions(ui, "相关系数结果", &rows, correlation_markdown(&rows), text);
             });
-            ui.label(
-                RichText::new("p 值为双侧，只用两列都有数值的行。")
-                    .small()
-                    .color(pal.weak),
-            );
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(4.0);
-            let mut rows = vec![correlation_header().map(String::from).to_vec()];
-            rows.extend(correlation_rows(pairs));
-            let text = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
-            action = result_actions(ui, "相关系数结果", &rows, correlation_markdown(&rows), text);
-        });
         action
     }
 }

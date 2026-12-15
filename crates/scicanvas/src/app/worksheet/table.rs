@@ -54,6 +54,9 @@ impl SheetFrame {
         history_group: &mut Option<egui::Id>,
     ) {
         ui.push_id(("sheet", self.id), |ui| {
+            let width = ((ui.available_width() - 61.) / self.ncols.max(1) as f32)
+                .floor()
+                .clamp(96., 112.);
             if self.frozen_columns > 0 {
                 self.draw_frozen(ui, book, preview, history_group);
                 return;
@@ -71,12 +74,12 @@ impl SheetFrame {
                         .min_scrolled_height(0.0)
                         .drag_to_scroll(false)
                         .column(TCol::exact(58.0))
-                        .columns(TCol::initial(96.0).at_least(40.0).clip(true), self.ncols);
+                        .columns(TCol::initial(width).at_least(40.0).clip(true), self.ncols);
                     if let Some(r) = self.scroll_to {
                         table = table.scroll_to_row(r + META_ROWS.len(), None);
                     }
                     table
-                        .header(24.0, |header| self.header(header, book, preview, 0, self.ncols, true))
+                        .header(28.0, |header| self.header(header, book, preview, 0, self.ncols, true))
                         .body(|body| self.body(body, book, preview, history_group, (0, self.ncols), true));
                 });
         });
@@ -168,7 +171,7 @@ impl SheetFrame {
             table = table.scroll_to_row(row + META_ROWS.len(), None);
         }
         table
-            .header(24.0, |header| {
+            .header(28.0, |header| {
                 self.header(header, book, preview, start, end, row_header)
             })
             .body(|body| self.body(body, book, preview, history_group, (start, end), row_header))
@@ -185,7 +188,17 @@ impl SheetFrame {
     ) {
         if row_header || start == end {
             header.col(|ui| {
-                ui.label("");
+                let r = ui.max_rect();
+                ui.painter().rect_filled(r, 0., self.pal.title_in);
+                if row_header {
+                    ui.painter().text(
+                        r.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "#",
+                        egui::FontId::monospace(crate::theme::size::MONO_SMALL),
+                        self.pal.weak,
+                    );
+                }
             });
         }
         for (ci, col) in book.columns.iter().enumerate().skip(start).take(end - start) {
@@ -199,7 +212,28 @@ impl SheetFrame {
                         .as_ref()
                         .is_some_and(|op| op.mode != scicanvas_core::ops::RecalcMode::None);
                 let mark = if computed { " ƒ" } else { "" };
-                let text = RichText::new(format!("{}({}){mark}", col.key, col.role.label())).strong();
+                let color = match col.role {
+                    Role::X | Role::XError => self.pal.ctx,
+                    Role::Y | Role::YError => self.pal.accent,
+                    _ => self.pal.ink,
+                };
+                let selected = self.sel_flags[ci];
+                let fill = if selected {
+                    self.pal.meta_sel_bg
+                } else {
+                    self.pal.title_in
+                };
+                ui.painter().rect_filled(rect, 0., fill);
+                ui.painter().line_segment(
+                    [rect.left_bottom(), rect.right_bottom()],
+                    egui::Stroke::new(
+                        if selected { 2.0_f32 } else { 1.0_f32 },
+                        if selected { color } else { self.pal.line },
+                    ),
+                );
+                let text = RichText::new(format!("{}({}){mark}", col.key, col.role.label()))
+                    .color(color)
+                    .strong();
                 let title_rect = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 24.0, rect.bottom()));
                 let mut title_ui = ui.new_child(
                     egui::UiBuilder::new()
@@ -207,7 +241,7 @@ impl SheetFrame {
                         .max_rect(title_rect),
                 );
                 let resp = title_ui
-                    .centered_and_justified(|ui| ui.add(egui::SelectableLabel::new(self.sel_flags[ci], text)))
+                    .centered_and_justified(|ui| ui.add(egui::Button::new(text).frame(false).truncate()))
                     .inner
                     .on_hover_text("单击选中列，Ctrl / Shift 多选，拖动选多列，右键更多操作");
                 if self.multi.is_some_and(|r| ci >= r.c0() && ci <= r.c1()) {
@@ -246,6 +280,9 @@ impl SheetFrame {
                         .id_salt(("filter-menu", ci))
                         .max_rect(button_rect),
                 );
+                button_ui.add_space(3.);
+                button_ui.visuals_mut().widgets.inactive.weak_bg_fill = if active { self.pal.sel_bg } else { fill };
+                button_ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
                 button_ui.spacing_mut().button_padding = egui::vec2(3.0, 3.0);
                 button_ui.spacing_mut().interact_size = egui::vec2(20.0, 20.0);
                 let filter_button = button_ui
@@ -361,7 +398,7 @@ impl SheetFrame {
         row_header: bool,
     ) {
         let (start, end) = columns;
-        body.rows(22.0, META_ROWS.len() + self.nrows, |mut row| {
+        body.rows(24.0, META_ROWS.len() + self.nrows, |mut row| {
             let ri = row.index();
             if ri < META_ROWS.len() {
                 self.metadata_row(row, book, preview, history_group, (start, end), row_header);
@@ -394,7 +431,11 @@ impl SheetFrame {
             row.col(|ui| {
                 ui.painter().rect_filled(ui.max_rect(), 0.0, self.pal.meta_bg);
                 ui.centered_and_justified(|ui| {
-                    ui.label(META_ROWS[ri]);
+                    ui.label(
+                        RichText::new(META_ROWS[ri])
+                            .size(crate::theme::size::COMPACT)
+                            .color(self.pal.weak),
+                    );
                 });
             });
         } else if start == end {
@@ -411,7 +452,7 @@ impl SheetFrame {
                 ui.painter().rect_filled(rect, 0.0, bg);
                 ui.painter().line_segment(
                     [rect.right_top(), rect.right_bottom()],
-                    egui::Stroke::new(1.0_f32, self.pal.window),
+                    egui::Stroke::new(1.0_f32, self.pal.line),
                 );
                 if let Some(col) = preview.and_then(|b| b.column(&col.key)) {
                     let text = match ri {
@@ -430,7 +471,8 @@ impl SheetFrame {
                     egui::TextEdit::singleline(field)
                         .frame(false)
                         .horizontal_align(egui::Align::Center)
-                        .margin(egui::vec2(5.0, 3.0))
+                        .text_color(if ri == 0 { self.pal.ink } else { self.pal.weak })
+                        .margin(egui::vec2(5.0, 4.0))
                         .desired_width(f32::INFINITY),
                 );
                 if response.changed() {
@@ -443,9 +485,11 @@ impl SheetFrame {
     fn row_header(&mut self, ui: &mut egui::Ui, r: usize) {
         let rect = ui.max_rect();
         let in_rows = self.multi.is_some_and(|g| r >= g.r0() && r <= g.r1());
-        if in_rows {
-            ui.painter().rect_filled(rect, 0.0, self.pal.sel_bg);
-        }
+        let marked = in_rows || self.range.is_some_and(|g| g.a.r == r);
+        ui.painter()
+            .rect_filled(rect, 0., if marked { self.pal.sel_bg } else { self.pal.title_in });
+        ui.painter()
+            .line_segment([rect.left_bottom(), rect.right_bottom()], self.grid);
         let resp = ui.interact(
             rect,
             egui::Id::new(("row-head", self.id, r)),
@@ -459,7 +503,7 @@ impl SheetFrame {
             egui::Align2::CENTER_CENTER,
             (r + 1).to_string(),
             egui::FontId::monospace(crate::theme::size::MONO_SMALL),
-            self.pal.weak,
+            if marked { self.pal.accent } else { self.pal.weak },
         );
         if self.pressed && ui.rect_contains_pointer(rect) {
             self.press = Some(Target::Row(r));
@@ -473,7 +517,7 @@ impl SheetFrame {
             if let Some(p) = self.ptr {
                 if p.y > self.view.bottom() - 12.0 {
                     ui.scroll_with_delta(egui::vec2(0.0, -16.0));
-                } else if p.y < self.view.top() + 24.0 + 6.0 {
+                } else if p.y < self.view.top() + 28.0 + 6.0 {
                     ui.scroll_with_delta(egui::vec2(0.0, 16.0));
                 }
             }
@@ -559,6 +603,8 @@ impl SheetFrame {
         let in_range = self.multi.is_some_and(|g| g.contains(ci, r));
         if self.sel_flags[ci] || in_range {
             painter.rect_filled(rect, 0.0, self.pal.sel_bg);
+        } else if ui.rect_contains_pointer(rect) {
+            painter.rect_filled(rect, 0., self.pal.hover);
         }
         painter.line_segment([rect.right_top(), rect.right_bottom()], self.grid);
         painter.line_segment([rect.left_bottom(), rect.right_bottom()], self.grid);
@@ -566,7 +612,7 @@ impl SheetFrame {
         let shown = (r < display.data.len()).then(|| display.display_at(r));
         if let Some(s) = shown.filter(|s| !s.is_empty()) {
             ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).text(
-                rect.right_center() - egui::vec2(5.0, 0.0),
+                rect.right_center() - egui::vec2(8.0, 0.0),
                 egui::Align2::RIGHT_CENTER,
                 s,
                 egui::FontId::monospace(crate::theme::size::MONO),

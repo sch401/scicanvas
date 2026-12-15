@@ -11,7 +11,7 @@ impl Dialog {
                 .spacing([24.0, 4.0])
                 .show(ui, |ui| {
                     for h in ["数据", "面积", "绝对面积", "点数"] {
-                        ui.label(RichText::new(h).color(pal.weak));
+                        ui.label(RichText::new(h).strong().color(pal.accent));
                     }
                     ui.end_row();
                     for a in areas.iter() {

@@ -17,7 +17,6 @@ use crate::fonts::plot_font;
 /// 出版画布与辅助提示使用固定颜色，不随界面主题变化。
 pub const PAGE_BG: Color32 = Color32::WHITE;
 pub const PAGE_INK: Color32 = Color32::BLACK;
-pub const PAGE_HINT: Color32 = Color32::from_gray(110);
 
 /// 场景缓存：图形设置、视图和所引用的数据都没变时，复用上一帧的排版（百万点的图不必每帧重算）。
 #[derive(Clone)]
@@ -434,19 +433,19 @@ pub fn page_rect(canvas: Rect, size: [f64; 2]) -> Rect {
 /// 固定页面画布：灰色工作区里放一张带阴影和细边框的白色页面。
 fn paint_canvas(ui: &egui::Ui, canvas: Rect, page: Rect) {
     let painter = ui.painter_at(canvas);
-    let dark = ui.visuals().dark_mode;
-    painter.rect_filled(canvas, 0.0, Color32::from_gray(if dark { 58 } else { 171 }));
-    painter.rect_filled(
-        page.translate(vec2(3.0, 3.0)),
-        0.0,
-        Color32::from_black_alpha(if dark { 140 } else { 70 }),
+    let pal = crate::theme::palette_for(ui.ctx());
+    painter.rect_filled(canvas, 0., pal.canvas);
+    painter.add(
+        egui::Shadow {
+            offset: vec2(0., 2.),
+            blur: 8.,
+            spread: 0.,
+            color: pal.scrim(if pal.dark { 105 } else { 32 }),
+        }
+        .as_shape(page, 0.),
     );
-    painter.rect_filled(page, 0.0, PAGE_BG);
-    painter.rect_stroke(
-        page,
-        0.0,
-        Stroke::new(1.0_f32, Color32::from_gray(if dark { 20 } else { 110 })),
-    );
+    painter.rect_filled(page, 0., PAGE_BG);
+    painter.rect_stroke(page, 0., Stroke::new(1.0_f32, pal.line));
 }
 
 fn warn_dense_ticks(ui: &egui::Ui, id: egui::Id, g: &Graph, project: &Project, sc: &Scene) {

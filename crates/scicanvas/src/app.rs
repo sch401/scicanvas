@@ -1994,7 +1994,9 @@ impl SciApp {
         }
 
         let style = ctx.style();
-        let bar = egui::Frame::side_top_panel(&style).inner_margin(egui::Margin::symmetric(8.0, 3.0));
+        let bar = egui::Frame::side_top_panel(&style)
+            .fill(pal.window)
+            .inner_margin(egui::Margin::symmetric(12., 4.));
         egui::TopBottomPanel::bottom("statusbar")
             .frame(bar)
             .show(ctx, |ui| self.status_bar(ui));
@@ -2012,11 +2014,11 @@ impl SciApp {
                     .frame(
                         egui::Frame::side_top_panel(&style)
                             .fill(style.visuals.window_fill)
-                            .inner_margin(egui::Margin::symmetric(6.0, 4.0)),
+                            .inner_margin(egui::Margin::symmetric(10.0, 8.0)),
                     )
                     .resizable(true)
-                    .default_width(190.0)
-                    .width_range(if left_docked { 320.0..=600.0 } else { 140.0..=600.0 })
+                    .default_width(206.0)
+                    .width_range(if left_docked { 320.0..=600.0 } else { 160.0..=600.0 })
                     .show(ctx, |ui| {
                         if explorer {
                             if left_docked {
