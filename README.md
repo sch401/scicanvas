@@ -7,7 +7,7 @@
 
 从工作表导入数据，完成拟合、统计和科研绘图，再将结果保存为项目或导出为图片、矢量图和报告。SciCanvas 提供独立文档窗口、选项卡式功能区、图型预览和撤销重做，支持浅色与深色界面。
 
-当前为 **0.1 开发版**，开发和验收平台为 **Windows x64**。日常使用无需安装 Python，也无需连接云服务。
+当前为 **0.2.0**，开发和验收平台为 **Windows x64**。日常使用无需安装 Python，也无需连接云服务。
 
 [快速上手](#快速上手) · [构建运行](#构建运行) · [示例项目](samples/README.md) · [功能进度](docs/parity/PARITY.md) · [反馈问题](https://github.com/sch401/scicanvas/issues)
 
@@ -78,9 +78,9 @@ cargo build --release --locked -p scicanvas
 
 ### Windows 安装包
 
-下载 [Windows x64 MSI 安装包](https://github.com/sch401/scicanvas/releases/latest)，或按 [安装包构建说明](installer/README.md) 自行生成 MSI 和便携 ZIP。版本说明及校验文件见 [Releases](https://github.com/sch401/scicanvas/releases)。
+下载 [Windows x64 安装向导、MSI 或便携 ZIP](https://github.com/sch401/scicanvas/releases/latest)，或按 [安装包构建说明](installer/README.md) 自行构建。版本说明及校验文件见 [Releases](https://github.com/sch401/scicanvas/releases)。
 
-MSI 提供欢迎页、安装进度和完成提示，安装到当前用户的 `%LOCALAPPDATA%\Programs\SciCanvas`，添加开始菜单快捷方式，并注册项目及模板文件关联。
+双击 SciCanvas Setup EXE，选择安装位置和桌面快捷方式。安装完成后可直接启动程序。EXE 内置同版本 MSI，已有 MSI 用户也可以直接升级。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\SciCanvas`，添加开始菜单快捷方式，并注册项目及模板文件关联。
 
 **运行程序不需要 Python。** Python 和 Node.js 用于开发检查，NumPy、SciPy、Matplotlib 等用于生成独立参考数据。Python 脚本控制台仍在后续计划中。
 

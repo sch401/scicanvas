@@ -46,6 +46,18 @@ class MsiTests(unittest.TestCase):
         self.assertEqual(check.get("Property"), "DELETEUSERDATA")
 
 
+    def test_setup_uses_one_msi_for_upgrades_and_optional_desktop_shortcut(self):
+        ns = {"w": build_msi.WIX}
+        xml = ET.parse(build_msi.ROOT / "installer/scicanvas.wxs")
+        shortcut = xml.find(".//w:Component[@Id='DesktopLink']", ns)
+        self.assertEqual(shortcut.get("Condition"), 'DESKTOPSHORTCUT="1"')
+        self.assertEqual(shortcut.find("w:Shortcut", ns).get("Target"), "[#MainExe]")
+        self.assertEqual(shortcut.find("w:RegistryValue", ns).get("Root"), "HKCU")
+        script = build_msi.SETUP_SCRIPT
+        for text in ("Uninstallable=no", "PrivilegesRequired=lowest", "ExtractTemporaryFile('SciCanvas.msi')",
+                     "ewWaitUntilTerminated", "DESKTOPSHORTCUT=", "skipifsilent", "Status <> 0"):
+            self.assertIn(text, script)
+
     def test_standard_wizard_has_path_selection_and_product_branding(self):
         ns = {"w": build_msi.WIX, "ui": build_msi.WIX + "/ui"}
         xml = ET.parse(build_msi.ROOT / "installer/scicanvas.wxs")

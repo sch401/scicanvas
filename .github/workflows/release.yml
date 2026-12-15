@@ -11,6 +11,7 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_INCREMENTAL: 0
+      SCICANVAS_RELEASE: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -33,9 +34,9 @@ jobs:
           dotnet tool install --tool-path "$env:RUNNER_TEMP/wix" wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "$env:RUNNER_TEMP/wix" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: 构建 MSI 和 ZIP
+      - name: 构建 EXE 安装向导、MSI 和 ZIP
         run: |
-          python tools/build_msi.py
+          python tools/build_msi.py --setup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Windows 首帧冒烟
         timeout-minutes: 1
@@ -48,28 +49,42 @@ jobs:
             throw 'SciCanvas 未在首帧后退出'
           }
           if ($process.ExitCode -ne 0) { throw "SciCanvas 启动失败：$($process.ExitCode)" }
-      - name: 生成 SHA-256
+      - name: 核对发布包
         run: |
-          $files = Get-ChildItem target/releases -File | Where-Object { $_.Extension -in '.msi', '.zip' } | Sort-Object Name
-          if ($files.Count -ne 2) { throw '需要一个 MSI 和一个 ZIP' }
-          $lines = $files | ForEach-Object { "$( (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower() )  $($_.Name)" }
-          [System.IO.File]::WriteAllLines((Join-Path $PWD 'target/releases/SHA256SUMS.txt'), $lines, [System.Text.UTF8Encoding]::new($false))
+          $files = Get-ChildItem target/releases -File | Where-Object { $_.Extension -in '.exe', '.msi', '.zip' }
+          if ($files.Count -ne 3) { throw '需要一个 EXE、一个 MSI 和一个 ZIP' }
+          $checksums = Get-Content -LiteralPath target/releases/SHA256SUMS.txt
+          foreach ($file in $files) {
+            $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLower()
+            if ("$sha  $($file.Name)" -notin $checksums) { throw $file.Name }
+          }
       - name: 上传构建产物
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SciCanvas-release-candidate
           retention-days: 14
           path: |
+            target/releases/*.exe
             target/releases/*.msi
             target/releases/*.zip
             target/releases/SHA256SUMS.txt
           if-no-files-found: error
+      - name: 检查是否已有发布
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh release list --limit 100 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "exists=$($env:GITHUB_REF_NAME -in $tags)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: 创建草稿发布
+        if: steps.release.outputs.exists == 'false'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: true
           fail_on_unmatched_files: true
           files: |
+            target/releases/*.exe
             target/releases/*.msi
             target/releases/*.zip
             target/releases/SHA256SUMS.txt

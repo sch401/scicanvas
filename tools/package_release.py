@@ -1,6 +1,7 @@
 """Build a Windows x64 release candidate with dependency notices and licenses."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -58,8 +59,9 @@ def main():
         runtime.mkdir()
         shutil.copyfile(rust_docs / "COPYRIGHT-library.html", runtime / "COPYRIGHT-library.html")
         shutil.copytree(rust_docs / "licenses", runtime / "licenses")
+        release = os.environ.get("SCICANVAS_RELEASE") == "1"
         info = dict(
-            status="release-candidate", version=version, target=third_party.TARGET,
+            status="release" if release else "release-candidate", version=version, target=third_party.TARGET,
             git_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip(),
             working_tree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
             rustc=subprocess.check_output(["rustc", "-vV"], cwd=ROOT).decode().strip(),
@@ -68,7 +70,7 @@ def main():
         )
         (stage / "BUILD_INFO.json").write_text(json.dumps(info, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
         readme = [
-            "SciCanvas Windows x64 发布候选包\n\n双击 SciCanvas.exe 运行。\n",
+            f"SciCanvas {version} Windows x64{' 正式版' if release else ' 发布候选包'}\n\n双击 SciCanvas.exe 运行。\n",
             "第三方版权与许可：THIRD_PARTY_NOTICES.md、licenses/\n",
             "代码与素材来源检查、仍需确认的记录：docs/COPYRIGHT_AUDIT.md\n",
             "本程序会读取系统字体，未在包中复制 Windows 字体或系统 DLL。\n",

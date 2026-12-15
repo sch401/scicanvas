@@ -9,13 +9,23 @@
     <MediaTemplate EmbedCab="yes" />
     <Feature Id="Application" Title="SciCanvas" Level="1">
       <ComponentGroupRef Id="Payload" />
+      <ComponentRef Id="DesktopLink" />
     </Feature>
     <Icon Id="ProductIcon" SourceFile="$(var.InstallerAssets)/product.ico" />
+    <Property Id="DESKTOPSHORTCUT" Secure="yes" />
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopLink" Guid="{3697497C-A52A-46D7-813E-55FF53B06252}" Condition='DESKTOPSHORTCUT="1"'>
+        <Shortcut Id="DesktopShortcut" Name="SciCanvas" Target="[#MainExe]" WorkingDirectory="INSTALLFOLDER"
+                  Icon="ProductIcon" IconIndex="0" />
+        <RegistryValue Root="HKCU" Key="Software\SciCanvas\Installer" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
     <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
     <Property Id="DELETEUSERDATA" Secure="yes" />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="现在可以从开始菜单打开 SciCanvas。感谢使用！" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="从开始菜单启动 SciCanvas，或在安装目录的 samples 文件夹中打开示例项目。" />
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
-    <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerAssets)/dialog.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogImage)" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerAssets)/banner.bmp" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.InstallerAssets)/license.rtf" />
     <UI>
