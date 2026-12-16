@@ -188,8 +188,7 @@ impl SciApp {
                     if !scicanvas_core::filter::visible_at(mask.as_deref(), r) {
                         continue;
                     }
-                    for c in c0..=c1 {
-                        let col = &mut book.columns[c];
+                    for col in book.columns.iter_mut().take(c1 + 1).skip(c0) {
                         if r >= col.data.len() {
                             continue;
                         }

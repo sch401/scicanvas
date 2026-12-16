@@ -956,9 +956,9 @@ fn wide_paste_from_added_columns_expands_book_and_undoes_as_one_edit() {
                 assert_eq!(book.columns[start + c].data.text_at(5 + r), *value);
             }
         }
-        for c in start..start + 2 {
-            assert_eq!(book.columns[c].data.text_at(0), "100.25");
-            assert_eq!(book.columns[c].data.text_at(11), "100.25");
+        for column in &book.columns[start..start + 2] {
+            assert_eq!(column.data.text_at(0), "100.25");
+            assert_eq!(column.data.text_at(11), "100.25");
         }
         assert_eq!(app.sheets[&1].range.unwrap().cols(), 40);
         assert_eq!(app.sheets[&1].range.unwrap().rows(), 3);
