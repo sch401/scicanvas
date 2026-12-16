@@ -427,10 +427,10 @@ impl Book {
         if self.columns.is_empty() {
             return;
         }
-        for c in c0..=c1 {
+        for column in self.columns.iter_mut().take(c1 + 1).skip(c0) {
             // 从下往上写，清空时末尾的空行能一次去掉
             for r in (r0..=r1).rev() {
-                self.columns[c].set(r, value.to_string());
+                column.set(r, value.to_string());
             }
         }
     }
