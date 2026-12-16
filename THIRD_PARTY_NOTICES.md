@@ -12,7 +12,7 @@ Windows 系统字体通过用户电脑读取，本发行包不附加微软雅黑
 
 | 包 / 版本 | 声明许可 | 原始声明文件 |
 | --- | --- | --- |
-| ab_glyph 0.2.32 | Apache-2.0 | [LICENSE](licenses/third-party/ab_glyph-0.2.32/LICENSE) |
+| ab_glyph 0.2.33 | Apache-2.0 | [LICENSE](licenses/third-party/ab_glyph-0.2.33/LICENSE) |
 | ab_glyph_rasterizer 0.1.10 | Apache-2.0 | [LICENSE](licenses/third-party/ab_glyph_rasterizer-0.1.10/LICENSE), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/ab_glyph_rasterizer-0.1.10/SOURCE_COPYRIGHT_HEADERS.txt) |
 | accesskit 0.17.1 | MIT OR Apache-2.0 | [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/accesskit-0.17.1/SOURCE_COPYRIGHT_HEADERS.txt), [LICENSE-APACHE](licenses/third-party/accesskit-0.17.1/upstream/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/accesskit-0.17.1/upstream/LICENSE-MIT) |
 | accesskit_consumer 0.26.0 | MIT OR Apache-2.0 | [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/accesskit_consumer-0.26.0/SOURCE_COPYRIGHT_HEADERS.txt), [LICENSE-APACHE](licenses/third-party/accesskit_consumer-0.26.0/upstream/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/accesskit_consumer-0.26.0/upstream/LICENSE-MIT) |
@@ -70,7 +70,7 @@ Windows 系统字体通过用户电脑读取，本发行包不附加微软雅黑
 | foldhash 0.1.5 | Zlib | [LICENSE](licenses/third-party/foldhash-0.1.5/LICENSE) |
 | font-types 0.11.3 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/font-types-0.11.3/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/font-types-0.11.3/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/font-types-0.11.3/SOURCE_COPYRIGHT_HEADERS.txt) |
 | fontdb 0.23.0 | MIT | [LICENSE](licenses/third-party/fontdb-0.23.0/LICENSE), [LICENSE.txt](licenses/third-party/fontdb-0.23.0/tests/fonts/LICENSE.txt) |
-| form_urlencoded 1.2.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/form_urlencoded-1.2.2/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/form_urlencoded-1.2.2/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/form_urlencoded-1.2.2/SOURCE_COPYRIGHT_HEADERS.txt) |
+| form_urlencoded 1.2.3 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/form_urlencoded-1.2.3/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/form_urlencoded-1.2.3/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/form_urlencoded-1.2.3/SOURCE_COPYRIGHT_HEADERS.txt) |
 | gl_generator 0.14.0 | Apache-2.0 | [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/gl_generator-0.14.0/SOURCE_COPYRIGHT_HEADERS.txt), [LICENSE](licenses/third-party/gl_generator-0.14.0/upstream/LICENSE) |
 | glow 0.14.2 | MIT OR Apache-2.0 OR Zlib | [LICENSE-APACHE](licenses/third-party/glow-0.14.2/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/glow-0.14.2/LICENSE-MIT), [LICENSE-ZLIB](licenses/third-party/glow-0.14.2/LICENSE-ZLIB) |
 | glow 0.16.0 | MIT OR Apache-2.0 OR Zlib | [LICENSE-APACHE](licenses/third-party/glow-0.16.0/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/glow-0.16.0/LICENSE-MIT), [LICENSE-ZLIB](licenses/third-party/glow-0.16.0/LICENSE-ZLIB) |
@@ -123,14 +123,14 @@ Windows 系统字体通过用户电脑读取，本发行包不附加微软雅黑
 | nohash-hasher 0.2.0 | Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/third-party/nohash-hasher-0.2.0/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/nohash-hasher-0.2.0/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/nohash-hasher-0.2.0/SOURCE_COPYRIGHT_HEADERS.txt) |
 | num-traits 0.2.19 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/num-traits-0.2.19/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/num-traits-0.2.19/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/num-traits-0.2.19/SOURCE_COPYRIGHT_HEADERS.txt) |
 | once_cell 1.21.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/once_cell-1.21.4/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/once_cell-1.21.4/LICENSE-MIT) |
-| owned_ttf_parser 0.25.1 | Apache-2.0 | [LICENSE](licenses/third-party/owned_ttf_parser-0.25.1/LICENSE) |
+| owned_ttf_parser 0.25.3 | Apache-2.0 | [LICENSE](licenses/third-party/owned_ttf_parser-0.25.3/LICENSE) |
 | parking_lot 0.12.5 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/parking_lot-0.12.5/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/parking_lot-0.12.5/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/parking_lot-0.12.5/SOURCE_COPYRIGHT_HEADERS.txt) |
 | parking_lot_core 0.9.12 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/parking_lot_core-0.9.12/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/parking_lot_core-0.9.12/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/parking_lot_core-0.9.12/SOURCE_COPYRIGHT_HEADERS.txt) |
 | paste 1.0.15 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/paste-1.0.15/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/paste-1.0.15/LICENSE-MIT) |
 | pdf-writer 0.12.1 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/pdf-writer-0.12.1/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/pdf-writer-0.12.1/LICENSE-MIT) |
 | percent-encoding 2.3.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/percent-encoding-2.3.2/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/percent-encoding-2.3.2/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/percent-encoding-2.3.2/SOURCE_COPYRIGHT_HEADERS.txt) |
 | pico-args 0.5.0 | MIT | [LICENSE](licenses/third-party/pico-args-0.5.0/LICENSE) |
-| pin-project-lite 0.2.17 | Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/third-party/pin-project-lite-0.2.17/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/pin-project-lite-0.2.17/LICENSE-MIT) |
+| pin-project-lite 0.2.19 | Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/third-party/pin-project-lite-0.2.19/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/pin-project-lite-0.2.19/LICENSE-MIT) |
 | png 0.17.16 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/png-0.17.16/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/png-0.17.16/LICENSE-MIT) |
 | png 0.18.1 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/png-0.18.1/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/png-0.18.1/LICENSE-MIT) |
 | pollster 0.4.0 | Apache-2.0/MIT | [LICENSE-APACHE](licenses/third-party/pollster-0.4.0/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/pollster-0.4.0/LICENSE-MIT) |
@@ -157,10 +157,10 @@ Windows 系统字体通过用户电脑读取，本发行包不附加微软雅黑
 | rustybuzz 0.20.1 | MIT | [LICENSE](licenses/third-party/rustybuzz-0.20.1/LICENSE), [COPYING](licenses/third-party/rustybuzz-0.20.1/scripts/ms-use/COPYING) |
 | ryu 1.0.23 | Apache-2.0 OR BSL-1.0 | [LICENSE-APACHE](licenses/third-party/ryu-1.0.23/LICENSE-APACHE), [LICENSE-BOOST](licenses/third-party/ryu-1.0.23/LICENSE-BOOST), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/ryu-1.0.23/SOURCE_COPYRIGHT_HEADERS.txt) |
 | scopeguard 1.2.0 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/scopeguard-1.2.0/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/scopeguard-1.2.0/LICENSE-MIT) |
-| serde 1.0.229 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde-1.0.229/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde-1.0.229/LICENSE-MIT) |
-| serde_core 1.0.229 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_core-1.0.229/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_core-1.0.229/LICENSE-MIT) |
-| serde_derive 1.0.229 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_derive-1.0.229/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_derive-1.0.229/LICENSE-MIT) |
-| serde_json 1.0.154 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_json-1.0.154/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_json-1.0.154/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/serde_json-1.0.154/SOURCE_COPYRIGHT_HEADERS.txt) |
+| serde 1.0.230 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde-1.0.230/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde-1.0.230/LICENSE-MIT) |
+| serde_core 1.0.230 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_core-1.0.230/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_core-1.0.230/LICENSE-MIT) |
+| serde_derive 1.0.230 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_derive-1.0.230/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_derive-1.0.230/LICENSE-MIT) |
+| serde_json 1.0.157 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/serde_json-1.0.157/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/serde_json-1.0.157/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/serde_json-1.0.157/SOURCE_COPYRIGHT_HEADERS.txt) |
 | simd-adler32 0.3.10 | MIT | [LICENSE.md](licenses/third-party/simd-adler32-0.3.10/LICENSE.md) |
 | simdutf8 0.1.5 | MIT OR Apache-2.0 | [LICENSE-Apache](licenses/third-party/simdutf8-0.1.5/LICENSE-Apache), [LICENSE-MIT](licenses/third-party/simdutf8-0.1.5/LICENSE-MIT) |
 | simplecss 0.2.2 | Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/third-party/simplecss-0.2.2/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/simplecss-0.2.2/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/simplecss-0.2.2/SOURCE_COPYRIGHT_HEADERS.txt) |
@@ -202,7 +202,7 @@ Windows 系统字体通过用户电脑读取，本发行包不附加微软雅黑
 | unicode-vo 0.1.0 | MIT/Apache-2.0 | [LICENSE-APACHE](licenses/third-party/unicode-vo-0.1.0/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/unicode-vo-0.1.0/LICENSE-MIT) |
 | unicode-width 0.1.14 | MIT OR Apache-2.0 | [COPYRIGHT](licenses/third-party/unicode-width-0.1.14/COPYRIGHT), [LICENSE-APACHE](licenses/third-party/unicode-width-0.1.14/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/unicode-width-0.1.14/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/unicode-width-0.1.14/SOURCE_COPYRIGHT_HEADERS.txt) |
 | unicode-xid 0.2.6 | MIT OR Apache-2.0 | [COPYRIGHT](licenses/third-party/unicode-xid-0.2.6/COPYRIGHT), [LICENSE-APACHE](licenses/third-party/unicode-xid-0.2.6/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/unicode-xid-0.2.6/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/unicode-xid-0.2.6/SOURCE_COPYRIGHT_HEADERS.txt) |
-| url 2.5.8 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/url-2.5.8/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/url-2.5.8/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/url-2.5.8/SOURCE_COPYRIGHT_HEADERS.txt) |
+| url 2.5.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/third-party/url-2.5.9/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/url-2.5.9/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/url-2.5.9/SOURCE_COPYRIGHT_HEADERS.txt) |
 | usvg 0.45.1 | Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/third-party/usvg-0.45.1/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/usvg-0.45.1/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/usvg-0.45.1/SOURCE_COPYRIGHT_HEADERS.txt) |
 | utf8_iter 1.0.4 | Apache-2.0 OR MIT | [COPYRIGHT](licenses/third-party/utf8_iter-1.0.4/COPYRIGHT), [LICENSE-APACHE](licenses/third-party/utf8_iter-1.0.4/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/utf8_iter-1.0.4/LICENSE-MIT), [SOURCE_COPYRIGHT_HEADERS.txt](licenses/third-party/utf8_iter-1.0.4/SOURCE_COPYRIGHT_HEADERS.txt) |
 | version_check 0.9.5 | MIT/Apache-2.0 | [LICENSE-APACHE](licenses/third-party/version_check-0.9.5/LICENSE-APACHE), [LICENSE-MIT](licenses/third-party/version_check-0.9.5/LICENSE-MIT) |
